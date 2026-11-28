@@ -107,6 +107,75 @@ kid=(
        dragon is not still holding it. */
     select(:clear);
     i)
+
+  /* Saying something on the page rather than into a terminal nobody is looking
+     at: one text graphic near the top of the sheet, which distributes like any
+     other graphic, so one kid speaks and every table reads it.
+     The compview is kept in a global because a func cannot write to the kid it
+     is part of -- a name written through while it is still unbound gets a
+     private cell instead of reaching the object.
+     A caption stays up until it is replaced or taken down, which is what makes
+     it readable: this is a demo being watched, not a log being scrolled. */
+  :say func(
+    kid.unsay();
+    global(caption)=text(40,345 msg);
+    colorsrgb("#222222" "#FFFFFF");
+    select(:clear);
+    update(1);
+    msg)
+
+  /* Taking a caption down again.  select() it first, and not select(:clear):
+     a delete reaches the other tables only while the graphic is the local
+     node's claim, so dropping the selection first deletes the caption here and
+     leaves it standing on everybody else's page. */
+  :unsay func(
+    if(global(caption)!=nil :then
+      select(global(caption));
+      delete(global(caption));
+      global(caption)=nil;
+      update(1));
+    0)
+
+  /* Working the page out before anybody else can see it.  draft() holds back
+     everything this node would send, so the boxes and their labels land on this
+     table alone -- and the other tables stay visibly empty, which is the part
+     worth watching.  kid.reveal() then sends the lot, oldest first.
+     draft() and share() are drawserv's; in a plain comdraw there is nobody to
+     distribute to and these two verbs are the ones that will not work. */
+  :plan func(
+    draft();
+    labs="lion here","hero here","tree here";
+    j=0;
+    while(j<3
+      bx=70+j*180;
+      rect(bx,120, bx+140,300);
+      colorsrgb("#999999" "#FFFFFF");
+      kid.stroke();
+      text(bx+12,308 at(labs j));
+      colorsrgb("#999999" "#FFFFFF");
+      kid.stroke();
+      kid.pause(:frac 2);
+      j=j+1);
+    select(:clear);
+    3)
+
+  :reveal func(
+    share();
+    update(1);
+    select(:clear);
+    0)
+
+  /* Filling in one of the boxes somebody else laid out.  The slot decides both
+     where the creature goes and which creature it is, so three kids handed
+     three slots produce the page that was planned rather than three creatures
+     in a heap. */
+  :fill func(
+    bx=70+slot*180+70;
+    if(slot==0 :then kid.animal(:x bx :y 200 :c kid.colour) :else
+      if(slot==1 :then kid.adventurer(:x bx :y 185 :c kid.colour)
+        :else kid.tree(:x bx :y 185)));
+    select(:clear);
+    slot)
 )
 
 // Like spirograph.comt, this leaves you somewhere to stand rather than just
@@ -120,6 +189,10 @@ kid=(
 // expected and put every later question on that connection one behind -- so a
 // caller loading this to drive from, rather than to read, sets quiet=true
 // first.  kidmo does exactly that on its own connection.
+
+/* kid.say() tests this before replacing a caption, so it has to be something
+   rather than unset */
+global(caption)=nil
 
 /* only when there is nothing here yet: with -comt kid.comt the pane loads this
    at startup, and kidmo loads it again over its own connection to drive from --
