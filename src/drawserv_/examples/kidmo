@@ -94,9 +94,11 @@ if(arg(2)=="help" || arg(2)=="-h" || arg(2)=="?" ||
     print("\t\t\tscreen, then stage it: Todd plans the page under\n");
     print("\t\t\tdraft(), so it appears on his table alone, share()s\n");
     print("\t\t\tit to all four at once, and the others fill in the\n");
-    print("\t\t\tboxes he labelled.  Each step says what it is doing\n");
-    print("\t\t\ton the page, and stays up long enough to read.  The\n");
-    print("\t\t\tkids get no -comt pane in this mode -- the tile is a\n");
+    print("\t\t\tboxes he labelled.  Each kid writes what it is doing\n");
+    print("\t\t\ton its own page, in large type and only there -- a\n");
+    print("\t\t\tnote made and taken down inside a draft never goes\n");
+    print("\t\t\tout, so only the drawing travels.  The kids get no\n");
+    print("\t\t\t-comt pane in this mode -- the tile is a\n");
     print("\t\t\tquarter of a screen and the drawing wants all of it\n");
     print("--tile [WxH]\t\thow big each of those four windows is, default\n");
     print("\t\t\t740x430, which tiles inside 1500x950.  Compare with\n");
@@ -529,50 +531,31 @@ wait_all=func(
     update(500000);cnt++);
   cnt)
 
-/* Who narrates.  A caption is a text graphic like any other, so it reaches
-   every table over the links -- but only if the kid who made it is distributing
-   at the time.  The narrator is therefore deliberately NOT the kid who drafts:
-   a caption made under draft() is held back with everything else and arrives in
-   the flood it was supposed to be explaining.  Todd drafts, so Mia narrates. */
-narrator=if(nkids>1 :then 1 :else 0)
-say=func(
-  remote(at(kids narrator) print("kid.say(:msg %c%s%c)" 34 m 34 :str));
-  m)
-
 /* show() -- the same table, staged slowly enough to watch.
-   Todd works the page out under draft(), which puts the boxes on his table and
-   nowhere else; share() then lands the whole layout on all four at once; and
-   the other three each fill in a box he labelled.  Every step says what it is
-   doing on the page itself, and the caption stays up until the next one
-   replaces it, so there is time to read it.
-   The sleeps are this end's, not a kid's: they are how long a caption is left
-   standing, which is a property of the demo rather than of a fourth grader. */
+   Todd works the page out under draft(), which puts the boxes and his note
+   about them on his table and nowhere else; kid.reveal() then lands the layout
+   on all four at once; and the other three each claim a box and fill it in,
+   bracketed the same way, so what a kid says stays on the table saying it and
+   only the drawing travels.
+   What each of them says is in kid.comt, on the kid's own machine, for the same
+   reason what a hero looks like and how fast a kid works live there.  The
+   sleeps are this end's: they are how long a page is left standing between
+   steps, which is a property of the demo rather than of a fourth grader. */
 show=func(
   if(nkids<2 :then
     print("kidmo: show() wants at least two kids -- with one there is nobody\n" :err);
     print("       for a drawing to be distributed to, which is the thing it\n" :err);
     print("       sets out to show.  Try kidmo --show --kids 4.\n" :err);
     return(0));
-  say(:m "Todd is planning the page.  draft() holds it off the links --");
-  usleep(2500000);
-  say(:m "-- so the boxes land on Todd's table and on nobody else's.");
-  usleep(2000000);
   remote(k1 "kid.plan()");
-  usleep(2000000);
-  say(:m "Three empty tables, one plan.  Now share() ...");
-  usleep(2500000);
+  /* the beat the whole demo is for: Todd's page is full and the other three
+     are still blank, with nothing but a link between them */
+  usleep(4500000);
   remote(k1 "kid.reveal()");
-  usleep(1000000);
-  say(:m "... and every table has it.  That was one command.");
-  usleep(3500000);
-  say(:m "Mia, Sam and Ana each fill in one of Todd's boxes.");
-  usleep(2500000);
+  usleep(3000000);
   if(nkids>1 :then remote(k2 "kid.fill(:slot 0)"));
   if(nkids>2 :then remote(k3 "kid.fill(:slot 1)"));
   if(nkids>3 :then remote(k4 "kid.fill(:slot 2)"));
-  say(:m "One drawing, four tables, four crayons.");
-  usleep(4000000);
-  remote(at(kids narrator) "kid.unsay()");
   4)
 
 /* --tests: the table is up and wired, so check what that was supposed to mean,
@@ -631,7 +614,7 @@ if(tests :then
      it: while the head kid is drafting, what it draws stays off every other
      table, and share() is what finally puts it there */
   check(:nm "showverbs"
-    :got remote(at(kids 0) "kid.plan!=nil && kid.say!=nil && kid.fill!=nil")==true);
+    :got remote(at(kids 0) "kid.plan!=nil && kid.say!=nil && kid.fill!=nil && kid.begin!=nil && kid.end!=nil")==true);
   if(nkids>1 :then
     was2=remote(e2 "size(children())");
     remote(k1 "draft()");

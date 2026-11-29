@@ -59,15 +59,57 @@ kid=(
     kid.stroke()
   )
 
+  /* The king off a playing card, in profile: a robe with two straps over the
+     shoulder, long hair falling from under his crown, and his sword stood up
+     beside him.  Built from (x,y) at the hem and growing upward, about 68
+     tall, the same anchor the animal and the tree use so kid.play() can drop
+     one anywhere.
+     The robe is hatched and the crown solid; the rest is outline, which is why
+     the hair is two strokes hanging behind the head rather than a shape -- an
+     unfilled ellipse beside the head reads as a second head.
+     pattern() is pen state like colour is, so the pattern in force when the
+     king was started is put back before returning: the boxes and the other
+     creatures are drawn with whatever the caller had set. */
   :adventurer func(
-    rect(x-7,y, x+7,y+30);          // body
+    pat0=pattern();
+    pattern(kid.robepat);
+    polygon(x-16,y,x+14,y,x+8,y+36,x-8,y+36);     // robe
+    colorsrgb(c "#FFFFFF");
+    /* put it down before restoring: pattern() runs a PatternCmd, which lands
+       on the current selection as well as on the pen, so restoring while the
+       robe is still selected strips the fill off the robe */
+    select(:clear);
+    pattern(pat0);
+    kid.stroke();
+    line(x-8,y+34,x+8,y+23);                      // straps over the shoulder
+    colorsrgb(c "#FFFFFF");
+    line(x-8,y+28,x+8,y+17);
     colorsrgb(c "#FFFFFF");
     kid.stroke();
-    ellipse(x,y+40, 10,10);         // head
+    line(x+24,y+5,x+24,y+46);                     // sword, stood beside him
+    colorsrgb("#888888" "#FFFFFF");
+    line(x+19,y+15,x+29,y+15);                    // its crossguard
+    colorsrgb("#888888" "#FFFFFF");
+    ellipse(x+24,y+4,2,2);                        // and its pommel
+    colorsrgb("#888888" "#FFFFFF");
+    kid.stroke();
+    openspline(x-3,y+57,x-11,y+51,x-13,y+41,x-9,y+33);   // long hair
+    colorsrgb("#8B5A2B" "#FFFFFF");
+    openspline(x-5,y+56,x-8,y+48,x-8,y+38,x-5,y+32);
+    colorsrgb("#8B5A2B" "#FFFFFF");
+    kid.stroke();
+    ellipse(x+2,y+48,8,10);                       // head, looking right
     colorsrgb("#FFDDAA" "#FFFFFF");
+    polygon(x+9,y+51,x+14,y+48,x+9,y+45);         // the nose it looks over
+    colorsrgb("#FFDDAA" "#FFFFFF");
+    ellipse(x+4,y+53,2,1);                        // and the eye above it
+    colorsrgb("#222222" "#FFFFFF");
     kid.stroke();
-    line(x+7,y+22, x+22,y+34);      // sword arm
-    colorsrgb(c "#FFFFFF");
+    pattern(kid.crownpat);                        // solid gold crown
+    polygon(x-6,y+58,x-6,y+66,x-1,y+61,x+3,y+68,x+7,y+61,x+11,y+66,x+11,y+58);
+    colorsrgb("#DDAA22" "#FFFFFF");
+    select(:clear);
+    pattern(pat0);
     kid.stroke()
   )
 
@@ -108,17 +150,30 @@ kid=(
     select(:clear);
     i)
 
+  /* The font a caption is set in.  Bigger and heavier than the 12pt the
+     drawing uses, because it is meant to be read across a room from a window
+     a quarter of a screen wide. */
+  :capfont "-*-helvetica-bold-r-normal-*-18-*-*-*-*-*-*-*"
+
+  /* The patterns the king's robe and crown are filled with, numbered as the
+     catalog numbers them: 7 is a diagonal hatch, 2 is solid, and 1 is the none
+     that the rest of the drawing is left in. */
+  :robepat 7
+  :crownpat 2
+
   /* Saying something on the page rather than into a terminal nobody is looking
-     at: one text graphic near the top of the sheet, which distributes like any
-     other graphic, so one kid speaks and every table reads it.
+     at: one text graphic above the drawing, replaced rather than added to, so
+     there is one caption at a time and it stays up until the next one.
      The compview is kept in a global because a func cannot write to the kid it
      is part of -- a name written through while it is still unbound gets a
      private cell instead of reaching the object.
-     A caption stays up until it is replaced or taken down, which is what makes
-     it readable: this is a demo being watched, not a log being scrolled. */
+     msg is wrapped by whoever wrote it, at under 40 columns: a newline in it is
+     a line break in the graphic.  It travels here as the two characters of a
+     \\n escape, a real newline being what ends a command on the wire.
+     Two lines is the budget: a third would reach the box labels below. */
   :say func(
     kid.unsay();
-    global(caption)=text(40,345 msg);
+    global(caption)=text(40,245 msg :font kid.capfont);
     colorsrgb("#222222" "#FFFFFF");
     select(:clear);
     update(1);
@@ -136,45 +191,64 @@ kid=(
       update(1));
     0)
 
-  /* Working the page out before anybody else can see it.  draft() holds back
-     everything this node would send, so the boxes and their labels land on this
-     table alone -- and the other tables stay visibly empty, which is the part
-     worth watching.  kid.reveal() then sends the lot, oldest first.
+  /* A stretch of private work, with a note on this table saying what it is.
+     draft() holds back everything this node would send, so both the note and
+     the work land here and nowhere else.  kid.end() takes the note down before
+     share() goes out, so its create and its delete cancel each other in the
+     drain and no other table ever sees it -- which is the only way to keep a
+     description on the machine the action is happening on, there being no way
+     to draw a graphic locally except not to be distributing at the time.
      draft() and share() are drawserv's; in a plain comdraw there is nobody to
-     distribute to and these two verbs are the ones that will not work. */
-  :plan func(
+     distribute to and these are the verbs that will not work. */
+  :begin func(
     draft();
+    kid.say(:msg msg))
+
+  :end func(
+    kid.unsay();
+    share();
+    update(1);
+    0)
+
+  /* Laying the page out before anybody else can see it: three labelled boxes,
+     drawn while this node is holding its output, so the other tables stay
+     visibly empty until kid.reveal(). */
+  :plan func(
+    kid.begin(:msg "I'll lay the page out first.\nMy draft stays off the links.");
     labs="lion here","hero here","tree here";
     j=0;
     while(j<3
       bx=70+j*180;
-      rect(bx,120, bx+140,300);
+      rect(bx,40, bx+140,192);
       colorsrgb("#999999" "#FFFFFF");
       kid.stroke();
-      text(bx+12,308 at(labs j));
+      text(bx+12,200 at(labs j));
       colorsrgb("#999999" "#FFFFFF");
       kid.stroke();
       kid.pause(:frac 2);
       j=j+1);
     select(:clear);
+    kid.say(:msg "Three boxes, on my table only.\nSharing them with everyone now...");
     3)
 
   :reveal func(
-    share();
-    update(1);
-    select(:clear);
-    0)
+    kid.end())
 
   /* Filling in one of the boxes somebody else laid out.  The slot decides both
      where the creature goes and which creature it is, so three kids handed
      three slots produce the page that was planned rather than three creatures
-     in a heap. */
+     in a heap.  Bracketed the same way Todd's planning is, so the kid's note
+     about its own box stays on its own table and only the creature travels. */
   :fill func(
+    claims="The lion box is mine.","I'll take the hero.","The tree is mine.";
     bx=70+slot*180+70;
-    if(slot==0 :then kid.animal(:x bx :y 200 :c kid.colour) :else
-      if(slot==1 :then kid.adventurer(:x bx :y 185 :c kid.colour)
-        :else kid.tree(:x bx :y 185)));
+    kid.begin(:msg at(claims slot));
+    if(slot==0 :then kid.animal(:x bx :y 116 :c kid.colour) :else
+      if(slot==1 :then kid.adventurer(:x bx :y 82 :c kid.colour)
+        :else kid.tree(:x bx :y 91)));
     select(:clear);
+    kid.pause(:frac 4);
+    kid.end();
     slot)
 )
 
