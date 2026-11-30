@@ -41,7 +41,6 @@
 
 #include <InterViews/world.h>
 #include <InterViews/display.h>
-#include <IV-X11/xdisplay.h>
 
 #include <ComUnidraw/comterp-acehandler.h>
 #include <OverlayUnidraw/aceimport.h>
@@ -392,7 +391,7 @@ int main (int argc, char** argv) {
 
 	ed->stdio_prompt(stdin_handler);
 
-	XSync(unidraw->GetWorld()->display()->rep()->display_,false);
+	unidraw->GetWorld()->display()->sync();
 	
 	/* execute -runfile or -runexpr after editor is fully initialized */
 	ComTerpServ* terp = ed->GetComTerp();
