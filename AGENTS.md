@@ -256,6 +256,7 @@ C++ in a layer, read its docs:
 | `src/DrawServ/HACKING.md` | adding distributed commands via the `DrawServCmd` mixin and `dist_script()`; the *REPL is the wire protocol* model |
 | `doc/APPENDIX-A..E-*.md` | drawing-editor usage, comterp examples, ivtools programming, Flowtran, layout-as-command |
 | `doc/ARG-LEVELS.md`, `doc/FUNC-AND-ARGS-DESIGN.md` | arg/keyword counting levels and the func-and-args design |
+| `doc/QT-INTEGRATION-DESIGN.md` | Qt port investigation: Qt-owned window, event-loop splicing, and where X11 leaks above InterViews today |
 
 ---
 

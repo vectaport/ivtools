@@ -20,25 +20,32 @@ Glyph/X11 code is what should shrink to a diminishing set of legacy panels,
 not the other way around.
 
 This turns out to be one shared piece of rendering infrastructure, one case
-that needs no bridge at all, and one still-open question about who owns the
-event loop.
+that needs no bridge at all, one still-open question about who owns the
+event loop, and an inventory of where X11 reaches above InterViews today,
+which is where the work starts.
 
 ## 1. One shared rendering substrate: a Qt-backed `Canvas`
 
 `Canvas` (`src/include/InterViews/canvas.h`) already sits behind a clean
 bridge: the abstract class never leaks a platform type, and `CanvasRep` is
 only forward-declared there, concretely defined today in `IV-X11`
-(`src/include/IV-X11/xcanvas.h`). Both of the things that need to render —
-Unidraw's `Painter`, drawing `Graphic`s onto a `Canvas`, and any `Glyph`,
+(`src/include/IV-X11/xcanvas.h`). Any `Glyph` renders through this contract,
 via `Glyph::draw(Canvas*, const Allocation&) const`
-(`src/include/InterViews/glyph.h`) — already funnel through this identical
-contract.
+(`src/include/InterViews/glyph.h`).
 
-That means a single new `CanvasRep` implementation, translating
-`Canvas`'s calls (`fill_rect()`, `line()`, `character()`, `image()`, ...)
-onto `QPainter` inside a plain `QWidget::paintEvent()`, serves **both**
-Unidraw's drawing surface and any remaining Glyph-composed chrome
-simultaneously. There is no separate "port the canvas" problem and "bridge
+Unidraw's `Painter` does not. It is the InterViews 2.6 class, implemented
+in `src/IV-2_6/xpainter.c`: it takes a `Canvas*` for its target, but draws
+with its own Xlib GCs directly onto `CanvasRep::xdrawable_` rather than
+through `Canvas::fill_rect()`, `line()` and the rest. OverlayUnidraw's
+`OverlayPainter` subclasses it and adds more direct Xlib of its own. So
+Unidraw's drawing needs a Qt-backed `Painter` beside the Qt-backed
+`CanvasRep` — section 4 inventories what that involves.
+
+A single new `CanvasRep` implementation, translating `Canvas`'s calls
+(`fill_rect()`, `line()`, `character()`, `image()`, ...) onto `QPainter`
+inside a plain `QWidget::paintEvent()`, together with a 2.6 `Painter`
+painting onto that same `QPainter`, serves **both** Unidraw's drawing
+surface and any remaining Glyph-composed chrome simultaneously. There is no separate "port the canvas" problem and "bridge
 the chrome" problem — it's the same one piece of infrastructure, used
 wherever legacy Glyph-composed content still exists: the Unidraw canvas
 today, plus any not-yet-ported Glyph panels (e.g. something in the shape of
@@ -203,3 +210,125 @@ reactively per crash the way the last two instances were.
   established for `ComTerpServ`, given nesting depth is now unbounded.
 
 Not resolved here. Revisit when the Qt work actually begins.
+
+## 4. Where X11 reaches above InterViews
+
+A Qt backend can replace `IV-X11` cleanly only if nothing above the
+InterViews layers depends on X11 directly. Today several ivtools layers
+do: they include `IV-X11`'s private headers to reach the `*Rep` objects
+behind `Canvas`, `Window`, `Event`, `Display` and `Raster`, and some call
+Xlib outright. Sealing that boundary is the first step of the port. It is
+ordinary refactoring, useful on its own, and checkable by the existing CI
+with X11 still underneath.
+
+The window system has two backends to replace, not one:
+
+- **InterViews 3.1** — `Canvas`, `Window`, `Event`, `Display`, `Font`,
+  `Raster` and the rest, in `src/IV-X11` (about 7,900 lines over 13 files).
+- **InterViews 2.6** — `Painter`, `Bitmap`, `Pattern`, in `src/IV-2_6`'s
+  `xpainter.c`, `xbitmap2_6.c`, `xpattern.c`, `xevent2_6.c` and `xinter.c`.
+  Unidraw draws through this `Painter`.
+
+Both are Stanford layers: they get new backend implementations alongside
+the X11 ones, not reshaping. Everything below is ivtools' own code, where
+root-cause fixing applies.
+
+The leaks fall into five kinds. A through D are listed hardest first, and
+the suggested order of work is the reverse; E, key symbols, is small and
+belongs with the early work.
+
+### A. Rasters and the painter
+
+| File | X11 use |
+|---|---|
+| `OverlayUnidraw/ovpainter.c` | About 54 Xlib calls, all raster-related: an `XImage` cache keyed by transform, `XGetImage`/`XPutImage` pixel loops for scaled or rotated raster drawing, region clipping (`XPolygonRegion`, `XIntersectRegion`), stencil pixmaps. Concentrated in `OverlayPainter::DoRasterRect` and its helpers. |
+| `OverlayUnidraw/ovraster.{c,h}` | About 26 calls. `flush()`/`flushrect()` push the image to a server `Pixmap`. `gray_init()`/`color_init()` allocate writable colormap cells with `XAllocColorCells`/`XStoreColor`, which only means something on 8-bit PseudoColor displays. |
+| `OverlayUnidraw/ovrestimage.c` | `XBlackPixel`, `XGetPixel` and `find_color` for pixel readback. |
+| `OverlayUnidraw/grayraster.c` | One `XPutPixel`, plus `RasterRep` fields (`modified_`, `pheight_`). |
+| `OverlayUnidraw/ovkit.c`, `GraphUnidraw/graphkit.c` | Store a pattern's `Pixmap` directly into a color's `stipple_`. |
+
+Fix: a raster interface in OverlayUnidraw — pixel access, flush, blit with
+a transform and clip — with one X11 implementation, so a Qt one can sit on
+`QImage`. The PseudoColor colormap code is likely dead on every current
+display and can go behind that interface rather than being ported.
+
+### B. Double-buffer and damage-repair internals
+
+| File | X11 use |
+|---|---|
+| `OverlayUnidraw/ovviewer.c` | Writes `CanvasRep` directly: `unbind()`/`bind()`, `clip_`, swapping `xdrawable_` between `copybuffer_` and `drawbuffer_`, `swapbuffers()`. |
+| `OverlayUnidraw/ovdamage.c` | `XCopyArea` from draw buffer to copy buffer, and swaps `xdrawable_`. |
+| `IVGlyph/figure.c`, `glyphs/morpher/morpher.c` | `CanvasRep::damage_`, `start_repair()`, `finish_repair()`. |
+
+Fix: a few public `Canvas` methods — draw to the back buffer, copy back to
+front, read the damage rectangle. `Canvas` is a 3.1 class, so this is a
+small additive change to a Stanford layer.
+
+### C. Raw XEvent reads
+
+| File | X11 use |
+|---|---|
+| `OverlayUnidraw/ovunidraw.c` | `ConfigureNotify`; `xmotion.x`/`.y`; `WindowRep` geometry. |
+| `OverlayUnidraw/ovviewer.c` | `MotionNotify` and `EnterNotify` coordinates; `WindowRep`. |
+| `ComUnidraw/comeditor.c` | `KeyPress` type. |
+| `Unidraw/editor.c` | `KeyPress` plus `XkbKeycodeToKeysym`. |
+
+Fix: most of these read what the public `Event` API already provides
+(`type()`, `pointer_x()`, `keysym()`), so the rewrite is mechanical.
+`ConfigureNotify` needs a resize event type or callback.
+
+### D. One-offs
+
+| File | X11 use | Fix |
+|---|---|---|
+| `OverlayUnidraw/ovcmds.c` | Shells out to `xwd -id <xwindow_>` for a screen dump | A backend method, or render the canvas to an image |
+| `ComUnidraw/grfunc.c` | `XLoadQueryFont`, `XGetFontProperty` to resolve a font's name and size | A font query on the `Font` API |
+| `IVGlyph/textwindow.c` | Handles `SelectionRequest`/`SelectionNotify` by atom name | Belongs inside `IV-X11`'s selection code |
+| `comdraw/main.c` | `XSync` | `Display::sync()` |
+| `OverlayUnidraw/ovipcmds.c`, `ovpainter.h`, `ovraster.h` | Private headers included for types only | Drop or forward-declare once A is done |
+
+### E. Key symbols
+
+`Event::keysym()` is public API, but the values it returns are X keysyms,
+and the code that interprets them names those values through X11's own
+headers:
+
+| File | X11 use |
+|---|---|
+| `ComUnidraw/comeditor.c` | `<X11/keysym.h>`; about 31 `XK_*` constants (arrows, modifiers and others). |
+| `IVGlyph/textview.c` | `<X11/keysymdef.h>` under `XK_MISCELLANY`; about 18 `XK_*` constants in its key map. |
+| `ComGlyph/comtextview.c` | The same pattern as `textview.c`; about 18 `XK_*` constants. |
+| `OverlayUnidraw/ovkit.c` | `<X11/keysym.h>`; 6 `XK_*` constants. |
+
+Fix: keep X keysym numbering as the toolkit-independent vocabulary. It is
+a de facto standard beyond X11 — xkbcommon, and with it Wayland, uses the
+same values — so the X11 backend passes keysyms through unchanged. Serve
+the constants these files use from an ivtools-owned header, so nothing
+above InterViews includes X11 to get them. A Qt backend translates
+`Qt::Key` plus modifiers to those values inside `Event::keysym()`.
+`Unidraw/editor.c`'s `XkbKeycodeToKeysym` (C above) becomes a plain
+`Event::keysym()` call under the same scheme.
+
+### Outside the port
+
+- `src/ivxt` embeds InterViews in Xt/Motif. It is X11-only by definition
+  and stays out of a Qt build.
+- `InterViews/field.c`, `menu.c` and `printer.c` include X11 headers; as
+  Stanford code they are handled by the backends, not reshaped.
+
+### Order of work
+
+1. D, C and E: about two dozen small, mechanical sites.
+2. B: the public `Canvas` additions.
+3. A: the raster interface, where most of the effort and risk sits.
+4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
+   for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.
+
+### iOS, if it becomes a target
+
+Qt supports iOS, but sealing the X11 boundary is not sufficient for it:
+iOS has no `fork`/`exec` (comterp's subprocess features and
+subprocess-driven tests), sandboxed file paths, restricted background
+networking (`comterp_listen`, DrawServ), touch input in place of Unidraw's
+three-button mouse model, and Qt-for-iOS licensing that pushes App Store
+distribution toward a commercial license.
