@@ -233,8 +233,9 @@ Both are Stanford layers: they get new backend implementations alongside
 the X11 ones, not reshaping. Everything below is ivtools' own code, where
 root-cause fixing applies.
 
-The leaks fall into four kinds, listed hardest first; the suggested order
-of work is the reverse.
+The leaks fall into five kinds. A through D are listed hardest first, and
+the suggested order of work is the reverse; E, key symbols, is small and
+belongs with the early work.
 
 ### A. Rasters and the painter
 
@@ -286,6 +287,28 @@ Fix: most of these read what the public `Event` API already provides
 | `comdraw/main.c` | `XSync` | `Display::sync()` |
 | `OverlayUnidraw/ovipcmds.c`, `ovpainter.h`, `ovraster.h` | Private headers included for types only | Drop or forward-declare once A is done |
 
+### E. Key symbols
+
+`Event::keysym()` is public API, but the values it returns are X keysyms,
+and the code that interprets them names those values through X11's own
+headers:
+
+| File | X11 use |
+|---|---|
+| `ComUnidraw/comeditor.c` | `<X11/keysym.h>`; about 31 `XK_*` constants (arrows, modifiers and others). |
+| `IVGlyph/textview.c` | `<X11/keysymdef.h>` under `XK_MISCELLANY`; about 18 `XK_*` constants in its key map. |
+| `ComGlyph/comtextview.c` | The same pattern as `textview.c`; about 18 `XK_*` constants. |
+| `OverlayUnidraw/ovkit.c` | `<X11/keysym.h>`; 6 `XK_*` constants. |
+
+Fix: keep X keysym numbering as the toolkit-independent vocabulary. It is
+a de facto standard beyond X11 — xkbcommon, and with it Wayland, uses the
+same values — so the X11 backend passes keysyms through unchanged. Serve
+the constants these files use from an ivtools-owned header, so nothing
+above InterViews includes X11 to get them. A Qt backend translates
+`Qt::Key` plus modifiers to those values inside `Event::keysym()`.
+`Unidraw/editor.c`'s `XkbKeycodeToKeysym` (C above) becomes a plain
+`Event::keysym()` call under the same scheme.
+
 ### Outside the port
 
 - `src/ivxt` embeds InterViews in Xt/Motif. It is X11-only by definition
@@ -295,7 +318,7 @@ Fix: most of these read what the public `Event` API already provides
 
 ### Order of work
 
-1. D and C: about twenty small, mechanical sites.
+1. D, C and E: about two dozen small, mechanical sites.
 2. B: the public `Canvas` additions.
 3. A: the raster interface, where most of the effort and risk sits.
 4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
