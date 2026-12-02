@@ -174,6 +174,13 @@ misinvocation — so a misinvoked suite reads as a broken one. On macOS
 `comvalref` is red either way for a platform reason, leaving `info-obj`, `more`
 and `runfile` as the three that visibly change.
 
+Separately, two scripts are red on macOS for platform reasons rather than for
+the behavior they test: `comlint_kw_wildcard`, which shells out to `xvfb-run`
+— XQuartz ships `Xvfb` without that wrapper — and `comvalref`, whose exact
+`strref()` deltas read differently here. Both are green on CI's Ubuntu, and
+TESTING.md's *Platform-Conditional Failures* is the list to discount a local
+red against.
+
 Each script returns a boolean `ok`; `run_all.comt` aggregates them. The full
 coverage taxonomy, scoring methodology, header format (`// coverage:`,
 `// funcs:`, `// missing:`), and the **five mandatory rules for

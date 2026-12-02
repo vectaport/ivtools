@@ -7,6 +7,11 @@
 // naming a func fires it niladically, so kid=(:animal kid_animal) would store
 // the nil that calling it returned.  Arguments arrive as keywords.
 //
+// A func inside the literal reaches the kid it is part of.  A free name still
+// unbound when the func is declared is resolved when the func is called, by
+// which time the literal has become the object -- so kid.stroke() inside
+// :animal, and kid.pace inside :pause, are this same kid.
+//
 // Loaded with -runfile this lands in the node's main interpreter, and every
 // connection made later is seeded from it -- so the kid is taught once, at
 // startup, and any socket may ask.  (Connections do not see each OTHER: a kid
@@ -15,29 +20,106 @@
 kid=(
   :colour "#888888"
 
+  /* How fast this kid works.  pace is the tempo, in microseconds from one
+     creature to the next.  dither is how far a pause strays from the tempo, as
+     a fraction either way: 0 is a metronome, 1 reaches from no pause at all to
+     twice the tempo.  ponder is the chance of stopping to look at the page
+     before starting the next creature.
+     pace=0 is a kid who draws as fast as the socket will carry it, which is
+     what a test wants and no fourth grader does. */
+  :pace 400000
+  :dither 0.6
+  :ponder 0.25
+
+  /* One pause, this kid's length: the tempo times frac, strayed by dither.
+     frac is the fraction of a whole tempo the pause is worth -- a formal and
+     not a command name, since a func's keyword formal cannot shadow one (the
+     obvious :scale reads nil, scale being a graphic command). */
+  :pause func(
+    usleep(int(kid.pace*frac*(1-kid.dither+rand(0,2*kid.dither)))))
+
+  /* A line finished.  update() puts it on this screen and on everyone else's,
+     and then the hand leaves the page for a moment -- a fifth of a tempo,
+     since the gap between a creature's head and its tail is a shorter one than
+     the gap between two creatures.  Calling this between the parts is what
+     makes a creature get drawn rather than appear. */
+  :stroke func(
+    update(1);
+    kid.pause(:frac 0.2))
+
   :animal func(
     ellipse(x,y, 26,16);            // body
     colorsrgb(c "#FFFFFF");
+    kid.stroke();
     ellipse(x+24,y-8, 11,10);       // head
     colorsrgb(c "#FFFFFF");
+    kid.stroke();
     ellipse(x-22,y+2, 7,5);         // tail
-    colorsrgb(c "#FFFFFF")
+    colorsrgb(c "#FFFFFF");
+    kid.stroke()
   )
 
+  /* The king off a playing card, in profile: a robe with two straps over the
+     shoulder, long hair falling from under his crown, and his sword stood up
+     beside him.  Built from (x,y) at the hem and growing upward, about 68
+     tall, the same anchor the animal and the tree use so kid.play() can drop
+     one anywhere.
+     The robe is hatched and the crown solid; the rest is outline, which is why
+     the hair is two strokes hanging behind the head rather than a shape -- an
+     unfilled ellipse beside the head reads as a second head.
+     pattern() is pen state like colour is, so the pattern in force when the
+     king was started is put back before returning: the boxes and the other
+     creatures are drawn with whatever the caller had set. */
   :adventurer func(
-    rect(x-7,y, x+7,y+30);          // body
+    pat0=pattern();
+    pattern(kid.robepat);
+    polygon(x-16,y,x+14,y,x+8,y+36,x-8,y+36);     // robe
     colorsrgb(c "#FFFFFF");
-    ellipse(x,y+40, 10,10);         // head
+    /* put it down before restoring: pattern() runs a PatternCmd, which lands
+       on the current selection as well as on the pen, so restoring while the
+       robe is still selected strips the fill off the robe */
+    select(:clear);
+    pattern(pat0);
+    kid.stroke();
+    line(x-8,y+34,x+8,y+23);                      // straps over the shoulder
+    colorsrgb(c "#FFFFFF");
+    line(x-8,y+28,x+8,y+17);
+    colorsrgb(c "#FFFFFF");
+    kid.stroke();
+    line(x+24,y+5,x+24,y+46);                     // sword, stood beside him
+    colorsrgb("#888888" "#FFFFFF");
+    line(x+19,y+15,x+29,y+15);                    // its crossguard
+    colorsrgb("#888888" "#FFFFFF");
+    ellipse(x+24,y+4,2,2);                        // and its pommel
+    colorsrgb("#888888" "#FFFFFF");
+    kid.stroke();
+    openspline(x-3,y+57,x-11,y+51,x-13,y+41,x-9,y+33);   // long hair
+    colorsrgb("#8B5A2B" "#FFFFFF");
+    openspline(x-5,y+56,x-8,y+48,x-8,y+38,x-5,y+32);
+    colorsrgb("#8B5A2B" "#FFFFFF");
+    kid.stroke();
+    ellipse(x+2,y+48,8,10);                       // head, looking right
     colorsrgb("#FFDDAA" "#FFFFFF");
-    line(x+7,y+22, x+22,y+34);      // sword arm
-    colorsrgb(c "#FFFFFF")
+    polygon(x+9,y+51,x+14,y+48,x+9,y+45);         // the nose it looks over
+    colorsrgb("#FFDDAA" "#FFFFFF");
+    ellipse(x+4,y+53,2,1);                        // and the eye above it
+    colorsrgb("#222222" "#FFFFFF");
+    kid.stroke();
+    pattern(kid.crownpat);                        // solid gold crown
+    polygon(x-6,y+58,x-6,y+66,x-1,y+61,x+3,y+68,x+7,y+61,x+11,y+66,x+11,y+58);
+    colorsrgb("#DDAA22" "#FFFFFF");
+    select(:clear);
+    pattern(pat0);
+    kid.stroke()
   )
 
   :tree func(
     rect(x-4,y, x+4,y+22);          // trunk
     colorsrgb("#8B5A2B" "#FFFFFF");
+    kid.stroke();
     ellipse(x,y+34, 20,16);         // leaves
-    colorsrgb("#33AA33" "#FFFFFF")
+    colorsrgb("#33AA33" "#FFFFFF");
+    kid.stroke()
   )
 
   // kid.play(:n 6) -- draw n things, pausing between them.  The pause is the
@@ -54,8 +136,11 @@ kid=(
       if(pick==0 :then kid.animal(:x xx :y yy :c kid.colour) :else
         if(pick==1 :then kid.adventurer(:x xx :y yy :c kid.colour)
           :else kid.tree(:x xx :y yy)));
-      update(1);
-      usleep(400000);
+      /* the creature's own last stroke has already updated and paused; what is
+         left is the rest of the gap to the next one, and now and then a longer
+         stare at the page before deciding what that one is */
+      kid.pause(:frac 0.8);
+      if(rand(0,1)<kid.ponder :then kid.pause(:frac 1+rand(0,2)));
       i=i+1);
     /* put it down when finished.  Creating a graphic selects it, and a
        selection is a claim the other tables have to ask for: everything a kid
@@ -64,6 +149,107 @@ kid=(
        dragon is not still holding it. */
     select(:clear);
     i)
+
+  /* The font a caption is set in.  Bigger and heavier than the 12pt the
+     drawing uses, because it is meant to be read across a room from a window
+     a quarter of a screen wide. */
+  :capfont "-*-helvetica-bold-r-normal-*-18-*-*-*-*-*-*-*"
+
+  /* The patterns the king's robe and crown are filled with, numbered as the
+     catalog numbers them: 7 is a diagonal hatch, 2 is solid, and 1 is the none
+     that the rest of the drawing is left in. */
+  :robepat 7
+  :crownpat 2
+
+  /* Saying something on the page rather than into a terminal nobody is looking
+     at: one text graphic above the drawing, replaced rather than added to, so
+     there is one caption at a time and it stays up until the next one.
+     The compview is kept in a global because a func cannot write to the kid it
+     is part of -- a name written through while it is still unbound gets a
+     private cell instead of reaching the object.
+     msg is wrapped by whoever wrote it, at under 40 columns: a newline in it is
+     a line break in the graphic.  It travels here as the two characters of a
+     \\n escape, a real newline being what ends a command on the wire.
+     Two lines is the budget: a third would reach the box labels below. */
+  :say func(
+    kid.unsay();
+    global(caption)=text(40,245 msg :font kid.capfont);
+    colorsrgb("#222222" "#FFFFFF");
+    select(:clear);
+    update(1);
+    msg)
+
+  /* Taking a caption down again.  select() it first, and not select(:clear):
+     a delete reaches the other tables only while the graphic is the local
+     node's claim, so dropping the selection first deletes the caption here and
+     leaves it standing on everybody else's page. */
+  :unsay func(
+    if(global(caption)!=nil :then
+      select(global(caption));
+      delete(global(caption));
+      global(caption)=nil;
+      update(1));
+    0)
+
+  /* A stretch of private work, with a note on this table saying what it is.
+     draft() holds back everything this node would send, so both the note and
+     the work land here and nowhere else.  kid.end() takes the note down before
+     share() goes out, so its create and its delete cancel each other in the
+     drain and no other table ever sees it -- which is the only way to keep a
+     description on the machine the action is happening on, there being no way
+     to draw a graphic locally except not to be distributing at the time.
+     draft() and share() are drawserv's; in a plain comdraw there is nobody to
+     distribute to and these are the verbs that will not work. */
+  :begin func(
+    draft();
+    kid.say(:msg msg))
+
+  :end func(
+    kid.unsay();
+    share();
+    update(1);
+    0)
+
+  /* Laying the page out before anybody else can see it: three labelled boxes,
+     drawn while this node is holding its output, so the other tables stay
+     visibly empty until kid.reveal(). */
+  :plan func(
+    kid.begin(:msg "I'll lay the page out first.\nMy draft stays off the links.");
+    labs="lion here","hero here","tree here";
+    j=0;
+    while(j<3
+      bx=70+j*180;
+      rect(bx,40, bx+140,192);
+      colorsrgb("#999999" "#FFFFFF");
+      kid.stroke();
+      text(bx+12,200 at(labs j));
+      colorsrgb("#999999" "#FFFFFF");
+      kid.stroke();
+      kid.pause(:frac 2);
+      j=j+1);
+    select(:clear);
+    kid.say(:msg "Three boxes, on my table only.\nSharing them with everyone now...");
+    3)
+
+  :reveal func(
+    kid.end())
+
+  /* Filling in one of the boxes somebody else laid out.  The slot decides both
+     where the creature goes and which creature it is, so three kids handed
+     three slots produce the page that was planned rather than three creatures
+     in a heap.  Bracketed the same way Todd's planning is, so the kid's note
+     about its own box stays on its own table and only the creature travels. */
+  :fill func(
+    claims="The lion box is mine.","I'll take the hero.","The tree is mine.";
+    bx=70+slot*180+70;
+    kid.begin(:msg at(claims slot));
+    if(slot==0 :then kid.animal(:x bx :y 116 :c kid.colour) :else
+      if(slot==1 :then kid.adventurer(:x bx :y 82 :c kid.colour)
+        :else kid.tree(:x bx :y 91)));
+    select(:clear);
+    kid.pause(:frac 4);
+    kid.end();
+    slot)
 )
 
 // Like spirograph.comt, this leaves you somewhere to stand rather than just
@@ -78,6 +264,10 @@ kid=(
 // caller loading this to drive from, rather than to read, sets quiet=true
 // first.  kidmo does exactly that on its own connection.
 
+/* kid.say() tests this before replacing a caption, so it has to be something
+   rather than unset */
+global(caption)=nil
+
 /* only when there is nothing here yet: with -comt kid.comt the pane loads this
    at startup, and kidmo loads it again over its own connection to drive from --
    two loads, and without this, two welcome creatures */
@@ -91,6 +281,7 @@ if(quiet!=true :then
   print("   are linked to.  Try typing:\n");
   print("       kid.play(:n 3)\n");
   print("       kid.colour=\"#DD3333\"\n");
+  print("       kid.pace=120000\n");
   print("       kid.adventurer(:x 200 :y 120 :c kid.colour)\n");
   print("       kid.tree(:x 420 :y 120)\n");
   print("===============================================\n"))
