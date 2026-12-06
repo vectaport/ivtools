@@ -1,0 +1,114 @@
+// quotecard.comt -- A QUOTE ON A CARD, fresh from the web
+//
+// curl fetches a random quote, jq picks it apart, comdraw typesets it.
+// Needs curl, jq, and a network connection.
+//
+// Start it like this:
+//
+//     comdraw -runfile src/comdraw/examples/quotecard.comt
+//
+// Then try:   newquote      slideshow(5)
+//
+// Quotes are provided by the ZenQuotes API (https://zenquotes.io/),
+// which allows about 5 requests per 30 seconds without a key.
+
+// ============================================================
+// LAYER 1: the shell pipeline
+// ============================================================
+
+// The pipeline prints the quote wrapped to the card's width, then one
+// last line holding the author.  It prints nothing if the fetch fails.
+// gsub() flattens typographic punctuation and iconv narrows the rest to
+// Latin-1, which is what the X fonts draw.
+quotecmd="curl -s -m 5 https://zenquotes.io/api/random"
+quotecmd=quotecmd+" | jq -r '.[0] | .q, .a"
+quotecmd=quotecmd+" | gsub(\"[\\u2018\\u2019]\"; \"\\u0027\")"
+quotecmd=quotecmd+" | gsub(\"[\\u201c\\u201d]\"; \"\\u0022\")"
+quotecmd=quotecmd+" | gsub(\"[\\u2013\\u2014]\"; \"--\")"
+quotecmd=quotecmd+" | gsub(\"\\u2026\"; \"...\")'"
+quotecmd=quotecmd+" | iconv -c -f utf-8 -t iso-8859-1"
+quotecmd=quotecmd+" | { read -r q && read -r a && echo \"$q\" | fold -s -w 38 && echo \"-- $a\"; }"
+
+// fetch() -- the pipeline's output as a list of lines, newlines removed
+fetch=func(
+  pp=open(quotecmd :pipe);
+  got=list(substr($$pp "\n" :nonil));
+  close(pp);
+  got)
+
+// ============================================================
+// LAYER 2: the card
+// ============================================================
+
+// a new graphic stays selected, and color changes repaint the selection,
+// so each piece is deselected before the next color is set
+select(:clear)
+brush(65535,0)
+colorsrgb("#7A6A4F" "#7A6A4F")
+card=rect(60,160, 540,480)
+pattern(2)
+card.kind="card"
+select(:clear)
+colorsrgb("#FBF5E6" "#FBF5E6")
+matte=rect(70,170, 530,470)
+pattern(2)
+matte.kind="card"
+select(:clear)
+// text paints its background color, so that matches the card
+colorsrgb("#7A6A4F" "#FBF5E6")
+credit=text(80,195 "quotes from zenquotes.io" :font "-*-helvetica-medium-r-normal-*-10-*-*-*-*-*-*-*","Helvetica",10)
+credit.kind="card"
+select(:clear)
+
+// centerline(str ypos fontname psname ptsize) -- one line of text,
+// centered across the card, ypos above the card's middle
+centerline=func(
+  tx=text(0,0 arg(0) :font arg(2),arg(3),arg(4));
+  tx.kind="quote";
+  select(tx);
+  move(center(card :x)-center(tx :x) center(card :y)+arg(1)-center(tx :y));
+  select(:clear);
+  tx)
+
+// wipe() -- delete the current quote, leaving the card
+wipe=func(
+  select(:clear);
+  doomed=list();
+  n=size(frame());
+  for(ci=0 ci<n ci++ g=at(frame() ci); if(g.kind=="quote" :then doomed,g));
+  for(ci=0 ci<size(doomed) ci++ delete(at(doomed ci))))
+
+// ============================================================
+// LAYER 3: the verbs
+// ============================================================
+
+// newquote() -- fetch a quote and put it on the card
+newquote=func(
+  got=fetch();
+  if(size(got)<2 :then got="No quote came back.","check the network, or wait a minute");
+  handles(false);
+  wipe();
+  nq=size(got)-1;
+  top=nq*15+10;
+  colorsrgb("#2B2418" "#FBF5E6");
+  for(li=0 li<nq li++
+    centerline(at(got li) top-li*30
+      "-*-times-medium-r-normal-*-24-*-*-*-*-*-*-*" "Times-Roman" 24));
+  colorsrgb("#7A4A2A" "#FBF5E6");
+  centerline(at(got nq) top-nq*30-15
+    "-*-times-medium-i-normal-*-18-*-*-*-*-*-*-*" "Times-Italic" 18);
+  colorsrgb("#000000" "#FFFFFF");
+  handles(true);
+  update();
+  nil)
+
+// slideshow([n]) -- n quotes (default 3), eight seconds apart, which
+// stays inside the API's rate limit
+slideshow=func(n=arg(0);
+  if(n==nil :then n=3);
+  for(si=0 si<n si++
+    newquote();
+    if(si<n-1 :then update(8000000))))
+
+newquote()
+print("Quote card ready.  Try: newquote   slideshow(5)\n")

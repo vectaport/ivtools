@@ -91,6 +91,15 @@ the drawing (and any funcs the script defined) live in the session.
   was observed to hang comterp's postfix re-evaluation.  *The slot is the
   seat; the photo just circulates.*
 
+- **quotecard.comt** — a random quote from the web, typeset on a card.
+  A `curl | jq | fold` pipeline is read through `open(:pipe)`, and
+  `list(substr($$pp "\n" :nonil))` turns its output into a list of
+  clean lines in one expression; each line becomes a `text()`, centered
+  on the card by comparing `center()` of the two graphics.  `newquote()`
+  swaps in another (deleting only graphics tagged `kind="quote"`),
+  `slideshow(n)` runs a few.  Needs `curl`, `jq`, and a network
+  connection.  *The shell is just another stream.*
+
 - **rast.comt** -- no graphics yet, the imaging-side building block: a
   sliding row-window over a packed `string(w*h UIntType)` raster, sized
   for kernel filters (blur, sharpen, edge detection) without ever
