@@ -644,5 +644,18 @@ ok=ok&&(r115==99)&&(r116==nil)
 print("34 f70=func(unbound70.x70=99; unbound70.x70); f70(), unbound70 (expect 99 nil -- written privately, no outer bleed): %v %v\n\n" r115 r116)
 check_fail(:ok ok)
 
+// --- test 35: declaring a func inside a :posteval func resolves each of the
+// body's free names once.  A :posteval keyword's pending span re-fires on
+// every read (peek_alist_pending()), so a declaration that read one twice
+// would run a side-effecting argument twice and freeze the later result ---
+global(n71)=0
+bump71=func(global(n71)=global(n71)+1; global(n71))
+pe71=func(g71=func(zz71); g71() :posteval)
+r117=pe71(:zz71 bump71())
+r118=global(n71)
+ok=ok&&(r117==1)&&(r118==1)
+print("35 pe71=func(g71=func(zz71); g71() :posteval); pe71(:zz71 bump71()) then global(n71) (expect 1 1 -- one firing, not two): %v %v\n\n" r117 r118)
+check_fail(:ok ok)
+
 print("funcclosure: %v\n" ok)
 ok

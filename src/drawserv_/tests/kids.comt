@@ -117,16 +117,47 @@ kids_test=func(
   if(!taught :then
     print("kids: FAIL the kid script did not reach every node -- is %s there?\n" kid_file :err));
 
-  /* each one draws something it likes.  A kid that is taught but draws nothing
-     is the failure this test exists for: kid.play() reads its colour and its
-     creatures off the kid it is part of, and a reference that comes back nil
-     leaves a canvas as empty as a kid that never got the script. */
+  /* each one draws something it likes, one at a time, and its own page has to
+     grow on its turn.  A kid that is taught but draws nothing is the failure
+     this test exists for: kid.play() reads its colour and its creatures off the
+     kid it is part of, and a reference that comes back nil leaves a canvas as
+     empty as a kid that never got the script. */
+  /* kid.play() returns its loop counter, so it reports what it was asked for
+     whether or not anything reached the page.  Distribution would hide one
+     silent kid behind the other three's work, so the rise is required of each
+     kid in turn rather than read off the agreed total at the end. */
+  /* and each turn starts from a page the four nodes already agree on, so the
+     rise is this kid's own work and not the kid before it arriving late. */
   drew=true;
   j=0;
   while(j<4
-    if(remote(at(socks j) "kid.play(:n 2)")!=2 :then drew=false);
+    cnt=0;
+    agreed=false;
+    while(!agreed && cnt<200
+      c1=remote(at(eyes 0) "size(children())");
+      c2=remote(at(eyes 1) "size(children())");
+      c3=remote(at(eyes 2) "size(children())");
+      c4=remote(at(eyes 3) "size(children())");
+      agreed=c1!=nil && c1==c2 && c1==c3 && c1==c4;
+      if(!agreed :then usleep(100000);cnt++));
+    if(!agreed :then
+      print("kids: FAIL the tables did not settle before ds%d's turn\n" j+1 :err);
+      drew=false);
+    if(agreed :then
+      before=c1;
+      if(remote(at(socks j) "kid.play(:n 2)")!=2 :then drew=false);
+      cnt=0;
+      grew=false;
+      while(!grew && cnt<200
+        after=remote(at(eyes j) "size(children())");
+        grew=after!=nil && after>before;
+        if(!grew :then usleep(100000);cnt++));
+      if(!grew :then
+        print("kids: FAIL ds%d drew nothing -- %v graphics before its turn, %v after\n"
+          j+1 before after :err);
+        drew=false));
     j=j+1);
-  if(!drew :then print("kids: FAIL a kid did not report drawing what it was asked for\n" :err));
+  if(!drew :then print("kids: FAIL a kid did not draw what it was asked for\n" :err));
 
   /* and now every table holds the same drawing.  Distribution is
      fire-and-forget, so poll for the four counts agreeing rather than sleeping

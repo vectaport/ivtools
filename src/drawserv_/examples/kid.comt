@@ -72,12 +72,14 @@ kid=(
      creatures are drawn with whatever the caller had set. */
   :adventurer func(
     pat0=pattern();
+    /* setting a pattern runs a PatternCmd, which lands on the current
+       selection as well as on the pen; reading one, above, does not. */
+    /* so nothing may be selected across either set: creating a graphic
+       selects it, and kid.play() draws its creatures back to back. */
+    select(:clear);
     pattern(kid.robepat);
     polygon(x-16,y,x+14,y,x+8,y+36,x-8,y+36);     // robe
     colorsrgb(c "#FFFFFF");
-    /* put it down before restoring: pattern() runs a PatternCmd, which lands
-       on the current selection as well as on the pen, so restoring while the
-       robe is still selected strips the fill off the robe */
     select(:clear);
     pattern(pat0);
     kid.stroke();
@@ -105,6 +107,7 @@ kid=(
     ellipse(x+4,y+53,2,1);                        // and the eye above it
     colorsrgb("#222222" "#FFFFFF");
     kid.stroke();
+    select(:clear);
     pattern(kid.crownpat);                        // solid gold crown
     polygon(x-6,y+58,x-6,y+66,x-1,y+61,x+3,y+68,x+7,y+61,x+11,y+66,x+11,y+58);
     colorsrgb("#DDAA22" "#FFFFFF");
