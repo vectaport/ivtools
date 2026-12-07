@@ -284,7 +284,6 @@ Fix: most of these read what the public `Event` API already provides
 | `OverlayUnidraw/ovcmds.c` | Shells out to `xwd -id <xwindow_>` for a screen dump | A backend method, or render the canvas to an image |
 | `ComUnidraw/grfunc.c` | `XLoadQueryFont`, `XGetFontProperty` to resolve a font's name and size | A font query on the `Font` API |
 | `IVGlyph/textwindow.c` | Handles `SelectionRequest`/`SelectionNotify` by atom name | Belongs inside `IV-X11`'s selection code |
-| `comdraw/main.c` | `XSync` | `Display::sync()` |
 | `OverlayUnidraw/ovipcmds.c`, `ovpainter.h`, `ovraster.h` | Private headers included for types only | Drop or forward-declare once A is done |
 
 ### E. Key symbols
@@ -306,8 +305,10 @@ same values — so the X11 backend passes keysyms through unchanged. Serve
 the constants these files use from an ivtools-owned header, so nothing
 above InterViews includes X11 to get them. A Qt backend translates
 `Qt::Key` plus modifiers to those values inside `Event::keysym()`.
-`Unidraw/editor.c`'s `XkbKeycodeToKeysym` (C above) becomes a plain
-`Event::keysym()` call under the same scheme.
+`Unidraw/editor.c`'s `XkbKeycodeToKeysym(..., 0, 0)` (C above) is not a
+plain `Event::keysym()` call: it always takes the unshifted symbol, while
+`Event::keysym()` picks one by Shift. It needs a public `Event` method that
+keeps the unshifted lookup.
 
 ### Outside the port
 
