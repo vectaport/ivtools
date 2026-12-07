@@ -1,0 +1,169 @@
+# comterp_mcp -- a live comterp session over MCP
+
+`comterp_mcp.py` exposes a running comterp interpreter to any MCP client
+(Claude Code, Claude Desktop, or anything else speaking the protocol). An LLM
+then drives comterp by typing the expressions a person would type, and reads
+back values that are themselves comterp source.
+
+No adapter layer sits in between. The Model Context Protocol wants a tool
+catalog, a call, and a result; comterp already answers all three as
+`help()`, the expression, and the value. This server is the JSON-RPC
+envelope around that and nothing more.
+
+## Requirements
+
+- `comterp` (or `comdraw`, or `drawserv`) on `PATH`
+- Python 3.6 or later -- standard library only, nothing to install
+
+Not yet wired into `make install`; run it from the source tree.
+
+## Configuring a client
+
+For Claude Code, in a project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "comterp": {
+      "command": "python3",
+      "args": ["/path/to/ivtools/src/comterp_/mcp/comterp_mcp.py"]
+    }
+  }
+}
+```
+
+Claude Desktop takes the same object under `mcpServers` in
+`claude_desktop_config.json`. To drive the drawing editor instead of the bare
+interpreter, add the backend to that entry:
+
+```json
+"env": { "COMTERP_MCP_BIN": "comdraw" }
+```
+
+### Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COMTERP_MCP_BIN` | `comterp` | Backend to run: `comterp`, `comdraw`, `drawserv`, or a full path |
+| `COMTERP_MCP_SEED` | none | Script `run()` on startup, before any call |
+| `COMTERP_MCP_TIMEOUT` | `30` | Seconds to wait for one expression |
+
+## Tools
+
+- **`comterp_eval`** -- evaluate one expression, return its value. Set
+  `hold` to leave it open for the next call to continue instead.
+- **`comterp_help`** -- the command catalog, or one command's docstring.
+- **`comterp_restart`** -- discard the session and start a fresh interpreter.
+
+## The session is live
+
+One comterp subprocess is started on the first call and kept for the
+server's lifetime, so calls see each other's effects:
+
+```
+1+1                -> 2
+a=5                -> 5
+a+1                -> 6
+lst=1,2,3          -> {1,2,3}
+help(atan2)        -> "dbl=atan2(y x) -- returns the arc tangent of y over x"
+```
+
+Variables, funcs and open files persist until the server stops or
+`comterp_restart` is called. The interpreter's own `exit()` and `quit()` end
+the session; the next call reports that and starts a new one.
+
+With `COMTERP_MCP_BIN=comdraw` the same calls drive a mapped canvas:
+
+```
+colorsrgb("#00f")               -> (no value)
+r=rect(100,100,300,200)         -> <RectComp>
+e=ellipse(420,150,60,40)        -> <EllipseComp>
+t=text(110,260 "drawn over MCP") -> <TextComp>
+update()                        -> (no value)
+sel=select(:all)                -> {<RectComp>,<EllipseComp>,<TextComp>}
+```
+
+That last value is the point of the exercise: the editor's answer about its
+own contents comes back as a comterp list, in comterp syntax, ready to be
+sent back in.
+
+Nothing paints until `update()`, since `select()` no longer forces a
+repaint -- a silent canvas usually means a missing `update()` rather than a
+failed draw.
+
+## How a reply is framed
+
+Each expression is followed by a sentinel `print()`, and the server reads
+until that marker echoes. Framing on the marker rather than on a line count
+makes every reply shape work the same way -- a scalar, a multi-line list, a
+`comterp: (N) message` diagnostic, or no value at all -- and makes the pipe's
+buffering irrelevant.
+
+An interpreter error and a `nil` are both ordinary results, returned as the
+value text. MCP's `isError` is set only when the session itself failed:
+comterp could not be started, the expression timed out, or the process
+exited.
+
+A backend that writes interactive prompts into the stream (`comdraw` and
+`drawserv` write `(comt) ` before each reply) has them stripped at line
+starts, and its startup banner is absorbed by a throwaway eval before any
+caller sees a reply.
+
+## An expression may span several calls
+
+comterp holds an unfinished expression -- a trailing operator, an open
+bracket -- and completes it with whatever arrives next. That is how
+multi-line entry works at the terminal, and `hold` is how a client reaches
+it: hold every fragment but the last.
+
+```
+1+        :hold   -> (held)        comterp is waiting for the rest
+4+4               -> 9            the two inputs are one expression
+```
+
+The fragments join the way the terminal joins them: **the break is
+whitespace**. Since whitespace is comterp's argument separator, where a
+fragment ends decides the arity, and both readings below are legal:
+
+```
+(1,2               :hold   -> (held)
+,3)                        -> {1,2,3}
+
+print("%v " (1,2   :hold   -> (held)
+3))                        -> {1,2} 3 [2]
+```
+
+The first continues the tuple, because the next fragment opens with the
+comma. The second breaks between two operands, so the whitespace makes `3` a
+second argument to `print` -- a list and an int, not a three-element list.
+Break after an operator, or on either side of a comma; between two operands,
+expect a new argument.
+
+Holding is also the only way to open a bracket at all. The marker that
+frames a reply (below) is itself input, so an *unheld* `[1,2` consumes it,
+then consumes every later call -- comterp reads into an open `(`, `[` or `{`
+indefinitely, and only `comterp_restart` clears that.
+
+An unheld fragment that is merely unfinished, rather than bracket-open, is
+instead completed by the marker itself: `1+` becomes `1+print(...)`. The
+reply says so when the pair yields a value. When it does not -- `a=` assigns
+the marker's return and echoes nothing -- there is no output to detect it
+from, so the reply is just `(no value)` and `a` is quietly blank. Nothing
+desynchronizes either way; the next call is clean. A front end could report
+this case too if comterp offered a way to ask whether a parse is pending.
+
+## Limits
+
+- **One expression per call, one logical line.** An embedded newline is a
+  parse error. Use `;` to sequence, or `hold` to continue across calls.
+- **A blocking expression blocks.** `pause()`, or a loop that never ends,
+  stops the session until `COMTERP_MCP_TIMEOUT` expires. So does an unclosed
+  bracket, which the timeout message names.
+
+## This is a local shell
+
+comterp has `shell(cmdstr)`, `run(... :popen)` and `socket()`. A tool that
+evaluates arbitrary comterp expressions therefore runs arbitrary commands as
+whoever started the server. On your own machine driving your own editor that
+is exactly the point, but it is the whole story: there is no sandbox and no
+allow-list here. Do not attach this to anything you would not give a shell.
