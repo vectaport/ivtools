@@ -85,7 +85,8 @@ wipe=func(
 // newquote() -- fetch a quote and put it on the card
 newquote=func(
   got=fetch();
-  if(size(got)<2 :then got="No quote came back.","check the network, or wait a minute");
+  if(size(got)<2 :then got="No quote came back.",print("%v" time() :str),
+    "check the network, or wait a minute");
   handles(false);
   wipe();
   nq=size(got)-1;
