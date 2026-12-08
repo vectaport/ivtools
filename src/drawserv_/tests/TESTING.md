@@ -10,7 +10,7 @@ DrawServ tests are **integration tests**, not unit tests. They require:
 
 - A working X11 display (drawserv opens a window on startup)
 - `drawserv`, `comterp_listen`, and supporting binaries on `PATH`
-- `lsof` or `nc` for port probing (falls back gracefully)
+- `lsof` or `nc`, and `perl`, for port probing (falls back gracefully)
 - Free TCP ports in the 20000+ range
 
 Tests are not `.comt` scripts run directly under `comterp`. They are
@@ -61,6 +61,13 @@ drawmo listens on port 10002 for callbacks from drawserv instances.
 drawserv instances start at port 20002, stepping by 10000 per instance
 (20002, 30002, ...). `find_open_port` checks that both `ds_port` and
 `ds_port-1` (the import port) are free before using them.
+
+Free means two things: no process shows on the port (`lsof` or `nc`),
+and a bind with `SO_REUSEADDR`, the one drawserv makes, succeeds
+(`perl`). Linux draws the local ports of outgoing connections from
+32768-60999, which covers the 40002 and 50002 instances. Such a
+connection leaves its port in `TIME_WAIT` after closing: no process
+holds it, yet a listener cannot bind it.
 
 ## Infrastructure Functions
 
