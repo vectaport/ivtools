@@ -160,6 +160,13 @@ this case too if comterp offered a way to ask whether a parse is pending.
   stops the session until `COMTERP_MCP_TIMEOUT` expires. So does an unclosed
   bracket, which the timeout message names.
 
+## Listing it publicly
+
+`REGISTRY.md` covers what publishing to the MCP registry would involve, why
+no artifact fits ivtools yet, and why the easiest listing to publish -- a
+hosted `remotes` URL -- is the one to avoid. See the section below for that
+last reason.
+
 ## This is a local shell
 
 comterp has `shell(cmdstr)`, `run(... :popen)` and `socket()`. A tool that
