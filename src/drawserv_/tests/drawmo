@@ -77,6 +77,15 @@ port_probe=if(have_lsof :then
 :else
   "false"));
 
+/* bind_probe succeeds when the port refuses the bind a drawserv would make.
+   A closed connection can hold a port in TIME_WAIT with no process on it,
+   which lsof and nc report as free. */
+have_perl=shell("which perl > /dev/null 2>&1")==0;
+bind_probe=if(have_perl :then
+  "perl -MSocket -e 'socket(S,PF_INET,SOCK_STREAM,0) or exit 1; setsockopt(S,SOL_SOCKET,SO_REUSEADDR,1); exit(bind(S,sockaddr_in(%d,INADDR_ANY)) ? 1 : 0)'"
+:else
+  "false");
+
 /* kill_port: kill process listening on a port, portable across lsof/nc */
 kill_port=func(
   if(have_lsof :then
@@ -110,7 +119,9 @@ live_ports=list()
 find_open_port=func(
   port=base_port;
   while(shell(print(port_probe port :str))==0 ||
-        shell(print(port_probe port-1 :str))==0
+        shell(print(port_probe port-1 :str))==0 ||
+        shell(print(bind_probe port :str))==0 ||
+        shell(print(bind_probe port-1 :str))==0
     port=port+10);
   live_ports,port;
   port)
