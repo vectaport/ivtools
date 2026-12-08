@@ -97,7 +97,8 @@ the drawing (and any funcs the script defined) live in the session.
   clean lines in one expression; each line becomes a `text()`, centered
   on the card by comparing `center()` of the two graphics.  `newquote()`
   swaps in another (deleting only graphics tagged `kind="quote"`),
-  `slideshow(n)` runs a few.  Needs `curl`, `jq`, and a network
+  `slideshow(n)` runs a few.  Quotes are fetched 50 at a time and saved
+  in `~/.cache/quotecard.json`.  Needs `curl`, `jq`, and a network
   connection.  *The shell is just another stream.*
 
 - **rast.comt** -- no graphics yet, the imaging-side building block: a

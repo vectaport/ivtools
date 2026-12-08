@@ -9,23 +9,31 @@
 //
 // Then try:   newquote      slideshow(5)
 //
-// Quotes are provided by the ZenQuotes API (https://zenquotes.io/),
-// which allows about 5 requests per 30 seconds without a key.
+// Quotes are provided by the ZenQuotes API (https://zenquotes.io/).
+// They are fetched 50 at a time and saved in ~/.cache/quotecard.json.
 
 // ============================================================
 // LAYER 1: the shell pipeline
 // ============================================================
 
-// The pipeline prints the quote wrapped to the card's width, then one
-// last line holding the author.  It prints nothing if the fetch fails.
+// A saved batch over a day old is replaced if a new one can be fetched,
+// and otherwise kept for another day.
+// The pipeline prints one quote from the batch, wrapped to the card's
+// width, then a last line holding the author.  It prints nothing if
+// there is no batch.
 // gsub() flattens typographic punctuation and iconv narrows the rest to
 // Latin-1, which is what the X fonts draw.
-quotecmd="curl -s -m 5 https://zenquotes.io/api/random"
-quotecmd=quotecmd+" | jq -r '.[0] | .q, .a"
+quotecmd="f=\"$HOME/.cache/quotecard.json\"; mkdir -p \"$HOME/.cache\""
+quotecmd=quotecmd+"; if [ -z \"$(find \"$f\" -mtime -1 2>/dev/null)\" ]; then"
+quotecmd=quotecmd+" { curl -sf --connect-timeout 4 -m 10 --retry 3 --retry-delay 1 --retry-max-time 20"
+quotecmd=quotecmd+" -o \"$f.new\" https://zenquotes.io/api/quotes"
+quotecmd=quotecmd+" && [ \"$(jq length \"$f.new\")\" -gt 1 ] && mv \"$f.new\" \"$f\"; }"
+quotecmd=quotecmd+" || touch -c \"$f\"; fi"
+quotecmd=quotecmd+"; jq -r '.[(now*1000 | floor) % length] | .q, .a"
 quotecmd=quotecmd+" | gsub(\"[\\u2018\\u2019]\"; \"\\u0027\")"
 quotecmd=quotecmd+" | gsub(\"[\\u201c\\u201d]\"; \"\\u0022\")"
 quotecmd=quotecmd+" | gsub(\"[\\u2013\\u2014]\"; \"--\")"
-quotecmd=quotecmd+" | gsub(\"\\u2026\"; \"...\")'"
+quotecmd=quotecmd+" | gsub(\"\\u2026\"; \"...\")' \"$f\""
 quotecmd=quotecmd+" | iconv -c -f utf-8 -t iso-8859-1"
 quotecmd=quotecmd+" | { read -r q && read -r a && echo \"$q\" | fold -s -w 38 && echo \"-- $a\"; }"
 
@@ -39,6 +47,18 @@ fetch=func(
 // ============================================================
 // LAYER 2: the card
 // ============================================================
+
+// wipe(kind) -- delete the graphics tagged with kind
+wipe=func(
+  select(:clear);
+  doomed=list();
+  n=size(frame());
+  for(ci=0 ci<n ci++ g=at(frame() ci); if(g.kind==arg(0) :then doomed,g));
+  for(ci=0 ci<size(doomed) ci++ delete(at(doomed ci))))
+
+// running the script again replaces the card already in the drawing
+wipe("quote")
+wipe("card")
 
 // a new graphic stays selected, and color changes repaint the selection,
 // so each piece is deselected before the next color is set
@@ -70,14 +90,6 @@ centerline=func(
   select(:clear);
   tx)
 
-// wipe() -- delete the current quote, leaving the card
-wipe=func(
-  select(:clear);
-  doomed=list();
-  n=size(frame());
-  for(ci=0 ci<n ci++ g=at(frame() ci); if(g.kind=="quote" :then doomed,g));
-  for(ci=0 ci<size(doomed) ci++ delete(at(doomed ci))))
-
 // ============================================================
 // LAYER 3: the verbs
 // ============================================================
@@ -88,7 +100,7 @@ newquote=func(
   if(size(got)<2 :then got="No quote came back.",print("%v" time() :str),
     "check the network, or wait a minute");
   handles(false);
-  wipe();
+  wipe("quote");
   nq=size(got)-1;
   top=nq*15+10;
   colorsrgb("#2B2418" "#FBF5E6");
@@ -103,8 +115,7 @@ newquote=func(
   update();
   nil)
 
-// slideshow([n]) -- n quotes (default 3), eight seconds apart, which
-// stays inside the API's rate limit
+// slideshow([n]) -- n quotes (default 3), eight seconds apart
 slideshow=func(n=arg(0);
   if(n==nil :then n=3);
   for(si=0 si<n si++
