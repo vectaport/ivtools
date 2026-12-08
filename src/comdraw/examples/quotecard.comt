@@ -18,18 +18,22 @@
 
 // A saved batch over a day old is replaced if a new one can be fetched,
 // and otherwise kept for another day.
+// Each refresh downloads to a file of its own and renames it into place,
+// so two comdraws refreshing together can't mix their writes.
+// Quotes over 180 characters are skipped, being too tall for the card.
 // The pipeline prints one quote from the batch, wrapped to the card's
 // width, then a last line holding the author.  It prints nothing if
 // there is no batch.
 // gsub() flattens typographic punctuation and iconv narrows the rest to
 // Latin-1, which is what the X fonts draw.
-quotecmd="f=\"$HOME/.cache/quotecard.json\"; mkdir -p \"$HOME/.cache\""
+quotecmd="f=\"$HOME/.cache/quotecard.json\"; t=\"$f.$$\"; mkdir -p \"$HOME/.cache\""
 quotecmd=quotecmd+"; if [ -z \"$(find \"$f\" -mtime -1 2>/dev/null)\" ]; then"
 quotecmd=quotecmd+" { curl -sf --connect-timeout 4 -m 10 --retry 3 --retry-delay 1 --retry-max-time 20"
-quotecmd=quotecmd+" -o \"$f.new\" https://zenquotes.io/api/quotes"
-quotecmd=quotecmd+" && [ \"$(jq length \"$f.new\")\" -gt 1 ] && mv \"$f.new\" \"$f\"; }"
-quotecmd=quotecmd+" || touch -c \"$f\"; fi"
-quotecmd=quotecmd+"; jq -r '.[(now*1000 | floor) % length] | .q, .a"
+quotecmd=quotecmd+" -o \"$t\" https://zenquotes.io/api/quotes"
+quotecmd=quotecmd+" && [ \"$(jq length \"$t\")\" -gt 1 ] && mv \"$t\" \"$f\"; }"
+quotecmd=quotecmd+" || { rm -f \"$t\"; touch -c \"$f\"; }; fi"
+quotecmd=quotecmd+"; jq -r '[.[] | select(.q | length <= 180)]"
+quotecmd=quotecmd+" | .[(now*1000 | floor) % length] | .q, .a"
 quotecmd=quotecmd+" | gsub(\"[\\u2018\\u2019]\"; \"\\u0027\")"
 quotecmd=quotecmd+" | gsub(\"[\\u201c\\u201d]\"; \"\\u0022\")"
 quotecmd=quotecmd+" | gsub(\"[\\u2013\\u2014]\"; \"--\")"
