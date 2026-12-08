@@ -93,11 +93,27 @@ kids_test=func(
       j=j+1);
     return(false));
 
-  /* a star on the hub: the other three pull their chairs up to ds1 */
+  /* a star on the hub: the other three pull their chairs up to ds1, one at a
+     time.  An arriving dial freezes the hub's fragment until the dialer's
+     confirmation settles the link at two_way, and that confirmation reaches
+     the hub after the dial has already returned to here -- so a spoke that
+     dials while the hub is still holding is declined outright.  The hub's own
+     row reading two_way is where the hold goes, so it is the thing to wait
+     for; kidmo spaces its dials with a sleep instead. */
   print("kids: wiring the star on %d\n" at(kids_ports 0) :err);
+  wired=true;
   j=1;
   while(j<4
     remote(at(eyes j) print("drawlink(\"127.0.0.1\" %d)" at(kids_ports 0) :str));
+    cnt=0;
+    up=0;
+    while(up<j && cnt<300
+      got=remote(at(eyes 0) "tbl=drawlink(:table);n=0;k=0;while(k<size(tbl) if(at(tbl k).state==2 :then n=n+1);k=k+1);n");
+      if(got!=nil :then up=got);
+      if(up<j :then usleep(100000);cnt++));
+    if(up<j :then
+      print("kids: FAIL ds%d dialled the hub and only %v of %d links came up\n" j+1 up j :err);
+      wired=false);
     j=j+1);
 
   /* teach each kid on its driving socket.  quiet, because a plain print() over
@@ -128,6 +144,8 @@ kids_test=func(
      kid in turn rather than read off the agreed total at the end. */
   /* and each turn starts from a page the four nodes already agree on, so the
      rise is this kid's own work and not the kid before it arriving late. */
+  /* an unsettled table is its own failure, and the turn is taken either way:
+     a kid that is never asked to play cannot be reported silent. */
   drew=true;
   j=0;
   while(j<4
@@ -141,21 +159,24 @@ kids_test=func(
       agreed=c1!=nil && c1==c2 && c1==c3 && c1==c4;
       if(!agreed :then usleep(100000);cnt++));
     if(!agreed :then
-      print("kids: FAIL the tables did not settle before ds%d's turn\n" j+1 :err);
+      print("kids: FAIL the tables did not settle before ds%d's turn -- %v %v %v %v\n"
+        j+1 c1 c2 c3 c4 :err);
       drew=false);
-    if(agreed :then
-      before=c1;
-      if(remote(at(socks j) "kid.play(:n 2)")!=2 :then drew=false);
-      cnt=0;
-      grew=false;
-      while(!grew && cnt<200
-        after=remote(at(eyes j) "size(children())");
-        grew=after!=nil && after>before;
-        if(!grew :then usleep(100000);cnt++));
-      if(!grew :then
-        print("kids: FAIL ds%d drew nothing -- %v graphics before its turn, %v after\n"
-          j+1 before after :err);
-        drew=false));
+    /* the kid's own page is the one required to grow, read from its own node
+       rather than off the agreed total, so the rise stands even when the four
+       have not caught up with each other */
+    before=remote(at(eyes j) "size(children())");
+    if(remote(at(socks j) "kid.play(:n 2)")!=2 :then drew=false);
+    cnt=0;
+    grew=false;
+    while(!grew && cnt<200
+      after=remote(at(eyes j) "size(children())");
+      grew=after!=nil && before!=nil && after>before;
+      if(!grew :then usleep(100000);cnt++));
+    if(!grew :then
+      print("kids: FAIL ds%d drew nothing -- %v graphics before its turn, %v after\n"
+        j+1 before after :err);
+      drew=false);
     j=j+1);
   if(!drew :then print("kids: FAIL a kid did not draw what it was asked for\n" :err));
 
@@ -177,7 +198,7 @@ kids_test=func(
   :else
     print("kids: FAIL the tables do not agree\n" :err));
 
-  ok=taught && drew && agreed;
+  ok=wired && taught && drew && agreed;
 
   /* down again, asking rather than killing, and waiting for each to go */
   j=0;

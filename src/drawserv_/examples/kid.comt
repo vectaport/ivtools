@@ -196,11 +196,13 @@ kid=(
 
   /* A stretch of private work, with a note on this table saying what it is.
      draft() holds back everything this node would send, so both the note and
-     the work land here and nowhere else.  kid.end() takes the note down before
-     share() goes out, so its create and its delete cancel each other in the
-     drain and no other table ever sees it -- which is the only way to keep a
-     description on the machine the action is happening on, there being no way
-     to draw a graphic locally except not to be distributing at the time.
+     the work stay on this table until share() drains them.
+     kid.end() takes the note down before share(), which keeps it off the other
+     pages but not off the links: the drain carries its create and its delete as
+     two commands of their own, so every other table makes the caption and then
+     removes it, and the text crosses the links either way.
+     Not distributing at the time is the whole of the privacy on offer -- a
+     graphic cannot be drawn locally any other way.
      draft() and share() are drawserv's; in a plain comdraw there is nobody to
      distribute to and these are the verbs that will not work. */
   :begin func(
