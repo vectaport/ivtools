@@ -510,11 +510,27 @@ void FuncObjFunc::execute() {
       Attribute* attr = classification->GetAttr(cit);
       int kind = attr->Value()->int_val();
       if (kind & (FuncObjVarScan::ReadOnly | FuncObjVarScan::ReadBeforeWrite)) {
-	if (!captures) captures = new AttributeList();
-	/* use the ComValue& overload, not lookup_symval(int), for the
-	   full _alist/localtable/globaltable fallthrough */
+	/* one resolution for both the decision and the value: a :posteval
+	   keyword's pending span re-fires on every read, so a second read
+	   would run it again and freeze the later result */
+	/* the pointer overload, for the same _alist/localtable/globaltable
+	   fallthrough the ComValue& one walks, and because only it tells an
+	   unbound name from one bound to nil */
 	ComValue symval(attr->SymbolId(), ComValue::SymbolType);
-	ComValue curval(comterp()->lookup_symval(symval));
+	AttributeValue* found = comterp()->lookup_symval(&symval, false);
+	/* an unbound name the body only reads has nothing to freeze, so it
+	   is left uncaptured and resolved at call time instead */
+	/* a name the body writes, directly or through a dot chain, is
+	   captured even while unbound: the entry is the private cell that
+	   keeps the write out of the enclosing scope */
+	if (!found && !(kind & (FuncObjVarScan::ReadBeforeWrite |
+				FuncObjVarScan::DotWritten)))
+	  continue;
+	if (!captures) captures = new AttributeList();
+	ComValue curval(found ? ComValue(*found) : ComValue::nullval());
+	/* bquote() records how a stored value was written, not how a read of
+	   it behaves, so it never survives into the capture */
+	curval.bquote(0);
 	captures->add_attr(attr->SymbolId(), curval);
       }
     }
