@@ -149,8 +149,27 @@ instead completed by the marker itself: `1+` becomes `1+print(...)`. The
 reply says so when the pair yields a value. When it does not -- `a=` assigns
 the marker's return and echoes nothing -- there is no output to detect it
 from, so the reply is just `(no value)` and `a` is quietly blank. Nothing
-desynchronizes either way; the next call is clean. A front end could report
-this case too if comterp offered a way to ask whether a parse is pending.
+desynchronizes either way; the next call is clean.
+
+The signal for that case exists, just not on this transport. comterp holds
+the state in `_continuation_prompt` and already writes it as `> `; what
+varies is which input path suppresses it. A `comterp listen` socket peer is
+sent `> ` and nothing else -- no banner, no per-reply `(comt) ` prompt -- so
+a program on a socket can read pending-parse state directly:
+
+```
+on connect              ''
+after 1+1               '2\n'
+after 1+  (incomplete)  '> '
+after 4+4               '9\n'
+```
+
+The stdin path instead calls `disable_prompt()` for a regular file or a
+FIFO (`src/comterp_/main.c`), which is the right call for a file -- nobody
+is reading a prompt -- and takes the signal with it for a pipe. This server
+still prefers the pipe: `comterp listen` binds every interface, and a port
+is a poor trade for one bit of state on something that can `shell()`. The
+cost of that choice is this one unreportable case.
 
 ## Limits
 
