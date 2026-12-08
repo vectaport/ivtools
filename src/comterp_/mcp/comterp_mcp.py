@@ -54,19 +54,19 @@ def strip_prompts(text, leading=False):
     leading additionally eats prompts off the front, for drained leftovers,
     which are prompt noise rather than anybody's value.
     """
-    def bite_end(s):
-        for prompt in PROMPTS:
-            if s.endswith(prompt):
-                before = s[:-len(prompt)]
-                if not before or before.endswith("\n"):
-                    return before, True
-        if s.endswith("\n") and bite_end(s[:-1])[1]:
-            return s[:-1], True
-        return s, False
-
     while True:
-        text, bitten = bite_end(text)
-        if not bitten:
+        # Trailing newlines go either way: they are dropped at the end of this
+        # function regardless, so passing over them to reach a prompt behind
+        # them costs nothing and loses nothing.
+        probe = text.rstrip("\n")
+        for prompt in PROMPTS:
+            if not probe.endswith(prompt):
+                continue
+            before = probe[:-len(prompt)]
+            if not before or before.endswith("\n"):
+                text = before
+                break
+        else:
             break
     while leading:
         for prompt in PROMPTS:
