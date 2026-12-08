@@ -41,20 +41,41 @@ def log(msg):
     sys.stderr.flush()
 
 
-def strip_prompts(text):
-    """Remove line-leading interactive prompts, and blank lines they leave."""
-    out = []
-    for line in text.split("\n"):
-        stripping = True
-        while stripping:
-            stripping = False
-            for prompt in PROMPTS:
-                if line.startswith(prompt):
-                    line = line[len(prompt):]
-                    stripping = True
-        if line:
-            out.append(line)
-    return "\n".join(out)
+def strip_prompts(text, leading=False):
+    """Remove interactive prompts from the end of one read's output.
+
+    A prompt-writing backend lays a reply out as "<value>\n(comt) ": the
+    prompt immediately precedes whatever it reads next, so it lands at the
+    end of a read and always just after a newline, or alone when the read
+    returned nothing else. Requiring that newline is what keeps a value of
+    print("> hello") -- which begins exactly like a continuation prompt --
+    and interior blank lines intact.
+
+    leading additionally eats prompts off the front, for drained leftovers,
+    which are prompt noise rather than anybody's value.
+    """
+    def bite_end(s):
+        for prompt in PROMPTS:
+            if s.endswith(prompt):
+                before = s[:-len(prompt)]
+                if not before or before.endswith("\n"):
+                    return before, True
+        if s.endswith("\n") and bite_end(s[:-1])[1]:
+            return s[:-1], True
+        return s, False
+
+    while True:
+        text, bitten = bite_end(text)
+        if not bitten:
+            break
+    while leading:
+        for prompt in PROMPTS:
+            if text.startswith(prompt):
+                text = text[len(prompt):]
+                break
+        else:
+            break
+    return text.strip("\n")
 
 
 class ComterpSession(object):
@@ -71,6 +92,9 @@ class ComterpSession(object):
         self.buf = b""
         self.generation = 0
         self.held = []
+        self.seq = 0
+        self.wedged = ""
+        self.lost = ""
 
     def start(self):
         try:
@@ -88,6 +112,7 @@ class ComterpSession(object):
             )
         self.buf = b""
         self.held = []
+        self.wedged = ""
         self.generation += 1
         # Absorb the startup banner (and the first prompt) so it never lands
         # in a caller's reply. A graphical backend also realizes its canvas
@@ -97,8 +122,21 @@ class ComterpSession(object):
             self.eval('run("%s")' % SEED_SCRIPT)
 
     def ensure(self):
-        if self.proc is None or self.proc.poll() is not None:
+        """Start the interpreter, reporting a death the caller did not ask for.
+
+        An interpreter that exits between calls -- the drawing editor closed,
+        exit() evaluated, a crash -- takes every variable and drawing with it.
+        Restarting silently would answer the next call from a fresh session as
+        though nothing happened, so the loss is latched and reported.
+        """
+        if self.proc is None:
             self.start()
+        elif self.proc.poll() is not None:
+            status = self.proc.returncode
+            self.start()
+            self.lost = ("the previous interpreter had exited (status %s), so "
+                         "this ran in a fresh session -- variables, funcs and "
+                         "any drawing from before are gone" % status)
 
     def restart(self):
         self.close()
@@ -135,6 +173,17 @@ class ComterpSession(object):
         """
         timeout = DEFAULT_TIMEOUT if timeout is None else timeout
         if not priming:
+            if self.wedged:
+                # The interpreter never answered the last expression, so it
+                # may still be running it and no longer reading input. Writing
+                # to it can block indefinitely once the pipe fills, and a
+                # reply arriving late belongs to the abandoned expression, not
+                # to this one. Neither is recoverable from here.
+                raise RuntimeError(
+                    "this session is not answering: %s. Its state cannot be "
+                    "trusted and it may not be reading input, so no further "
+                    "expression is sent. Call comterp_restart." % self.wedged
+                )
             self.ensure()
 
         if hold:
@@ -150,16 +199,22 @@ class ComterpSession(object):
         # Whatever is buffered now predates this expression: a held fragment
         # yields no value, so anything here is output an earlier call left
         # unread, and reporting it beats folding it into this reply.
-        stale = strip_prompts(self._drain_now().decode("utf-8", "replace"))
+        stale = strip_prompts(self._drain_now().decode("utf-8", "replace"),
+                              leading=True)
 
-        payload = '%s\nprint("%s")\n' % (expression, SENTINEL)
+        # One marker per call. A reply from an abandoned expression therefore
+        # carries a marker no later call is waiting for, and cannot be read as
+        # that call's result.
+        self.seq += 1
+        sentinel = "%s_%d" % (SENTINEL, self.seq)
+        payload = '%s\nprint("%s")\n' % (expression, sentinel)
         try:
             self.proc.stdin.write(payload.encode("utf-8"))
             self.proc.stdin.flush()
         except (IOError, OSError, ValueError) as exc:
             raise RuntimeError("comterp session is gone (%s)" % exc)
 
-        marker = SENTINEL.encode("utf-8")
+        marker = sentinel.encode("utf-8")
         deadline = time.time() + timeout
         while marker not in self.buf:
             if self.proc.poll() is not None:
@@ -172,6 +227,8 @@ class ComterpSession(object):
             if time.time() > deadline:
                 text = self.buf.decode("utf-8", "replace")
                 self.buf = b""
+                self.wedged = ("an expression timed out after %gs with no "
+                               "end-of-reply marker" % timeout)
                 raise RuntimeError(
                     "timed out after %gs with no end-of-reply marker "
                     "(output so far: %r). Either the expression is still "
@@ -190,7 +247,10 @@ class ComterpSession(object):
             return "", ""
 
         held, self.held = self.held, []
+        lost, self.lost = self.lost, ""
         notes = []
+        if lost:
+            notes.append(lost)
         if stale:
             notes.append("output %r was still unread from an earlier call"
                          % stale)
@@ -203,7 +263,7 @@ class ComterpSession(object):
             # emits the marker, so the combined value arrives behind it.
             self._read_once(0.2)
             trailing = strip_prompts(
-                self._drain_now().decode("utf-8", "replace"))
+                self._drain_now().decode("utf-8", "replace"), leading=True)
             if trailing:
                 notes.append(
                     "this expression was unfinished, so comterp continued it "
@@ -354,6 +414,15 @@ def call_tool(name, args):
         return run_eval(expression, hold=bool(args.get("hold")))
 
     if name == "comterp_help":
+        if SESSION.held:
+            # help() would be written into the open parse and become part of
+            # the expression being built -- the right-hand side of a held
+            # "a=", or more input for an open bracket.
+            return text_result(
+                "a held expression is open (%s), and a help lookup would be "
+                "read as its continuation. Finish the expression first, or "
+                "call comterp_restart to abandon it."
+                % ", ".join(repr(frag) for frag in SESSION.held), True)
         command = args.get("command")
         if command:
             return run_eval("help(%s)" % command)
@@ -418,6 +487,16 @@ def main():
             continue
         try:
             request = json.loads(line)
+            if not isinstance(request, dict):
+                raise TypeError("request is %s, not an object"
+                                % type(request).__name__)
+        except TypeError as exc:
+            out.write(json.dumps({
+                "jsonrpc": "2.0", "id": None,
+                "error": {"code": -32600, "message": "invalid request: %s" % exc},
+            }) + "\n")
+            out.flush()
+            continue
         except ValueError:
             out.write(json.dumps({
                 "jsonrpc": "2.0", "id": None,
@@ -431,7 +510,7 @@ def main():
         except Exception as exc:  # never let one bad call kill the server
             log("internal error: %r" % exc)
             response = {
-                "jsonrpc": "2.0", "id": request.get("id"),
+                "jsonrpc": "2.0", "id": request.get("id"),  # a dict by here
                 "error": {"code": -32603, "message": "internal error: %s" % exc},
             }
 

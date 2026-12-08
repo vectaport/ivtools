@@ -100,14 +100,21 @@ makes every reply shape work the same way -- a scalar, a multi-line list, a
 buffering irrelevant.
 
 An interpreter error and a `nil` are both ordinary results, returned as the
-value text. MCP's `isError` is set only when the session itself failed:
-comterp could not be started, the expression timed out, or the process
-exited.
+value text. MCP's `isError` is set when the session itself failed -- comterp
+could not be started, the expression timed out, the process exited -- or
+when a call is refused because making it would damage something, which is
+the next section.
 
-A backend that writes interactive prompts into the stream (`comdraw` and
-`drawserv` write `(comt) ` before each reply) has them stripped at line
-starts, and its startup banner is absorbed by a throwaway eval before any
-caller sees a reply.
+A prompt-writing backend lays a reply out as `<value>\n(comt) `: the prompt
+immediately precedes whatever it reads next, so it lands at the edge of a
+read and never inside a value. Only the edges are stripped, and only where a
+newline or the start of the block is behind the prompt -- so `print("> hello")`
+returns `> hello` and interior blank lines survive, on a prompt-writing
+backend and on the bare interpreter alike.
+
+A prompt-writing backend's startup banner is absorbed by a throwaway eval
+before any caller sees a reply, which is also where a graphical backend
+realizes its canvas.
 
 ## An expression may span several calls
 
@@ -171,13 +178,44 @@ still prefers the pipe: `comterp listen` binds every interface, and a port
 is a poor trade for one bit of state on something that can `shell()`. The
 cost of that choice is this one unreportable case.
 
+## When a call is refused, and when state is lost
+
+Three cases where the honest answer is not a value. All three are reported
+rather than smoothed over, because each one means something the caller
+believes about the session is no longer true.
+
+**The session stopped answering.** Once an expression times out, the
+interpreter is probably still running it and no longer reading input. Two
+things follow, and neither is recoverable from here: a write can block
+forever once the pipe fills, and a reply arriving late belongs to the
+abandoned expression. So a timeout latches the session, and every later
+expression is refused -- before anything is written -- naming the reason and
+pointing at `comterp_restart`, which terminates the process rather than
+writing to it. Markers are also per call, so a late reply carries one no
+caller is waiting for.
+
+**The interpreter exited on its own.** Closing the drawing editor, or
+evaluating `exit()`, takes every variable and drawing with it. The next call
+runs in a fresh interpreter, and says so:
+
+```
+[note: the previous interpreter had exited (status 0), so this ran in a
+fresh session -- variables, funcs and any drawing from before are gone]
+```
+
+**A help lookup during a held expression.** `comterp_help` writes into the
+same input as `comterp_eval`, so during a hold it would be read as the
+continuation -- the right-hand side of a held `a=`, or more input for an open
+bracket. It is refused instead, with the open fragments named.
+
 ## Limits
 
 - **One expression per call, one logical line.** An embedded newline is a
   parse error. Use `;` to sequence, or `hold` to continue across calls.
 - **A blocking expression blocks.** `pause()`, or a loop that never ends,
-  stops the session until `COMTERP_MCP_TIMEOUT` expires. So does an unclosed
-  bracket, which the timeout message names.
+  stops the session until `COMTERP_MCP_TIMEOUT` expires, after which the
+  session is refused until restarted. So does an unclosed bracket, which the
+  timeout message names.
 
 ## Listing it publicly
 
