@@ -208,6 +208,20 @@ same input as `comterp_eval`, so during a hold it would be read as the
 continuation -- the right-hand side of a held `a=`, or more input for an open
 bracket. It is refused instead, with the open fragments named.
 
+### A held assignment and comdraw
+
+`hold` is verified against `comterp`. Against `comdraw` the fragments join
+and the expression evaluates -- holding `a=` and sending `5` replies `5` --
+but the binding does not survive: the next `a+1` reads `a` as unknown. The
+same byte sequence driven down a pipe by hand, captured off comdraw's own
+stdin to be sure it matched, binds `a` correctly, so the input is not the
+difference and the cause is not yet known. comdraw evaluates through
+`ComTerpServ`'s inline-eval overloads rather than the plain read loop, which
+is the first place to look.
+
+Holding is unaffected on `comterp`, and nothing else about driving `comdraw`
+is: the graphical transcripts above were all taken through this server.
+
 ## Limits
 
 - **One expression per call, one logical line.** An embedded newline is a
