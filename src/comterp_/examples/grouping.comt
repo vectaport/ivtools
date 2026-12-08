@@ -1,0 +1,140 @@
+// src/comterp_/examples/grouping.comt -- how whitespace, newlines, commas,
+// colons and matching delimiters decide what an expression means
+//
+// funcs: postfix print istype list size at
+//
+// None of this is special-case machinery.  There are two separators
+// (whitespace and comma), one marker (colon), three delimiter pairs, and one
+// rule about where a group sits.  Everything else follows.
+//
+// postfix() is the witness throughout.  It prints the compiled form of an
+// expression without running it, so every claim below is checkable here
+// rather than taken on trust -- and the compiled form is where the rules
+// stop being a matter of opinion.
+//
+// Run from the repo root:
+//   comterp run src/comterp_/examples/grouping.comt
+
+print("\n=== 1. whitespace emits nothing at all ===\n\n")
+
+// The thing to un-learn first: whitespace is not an operator.  It compiles to
+// no token.  It ends one expression and starts the next, which is why it
+// "binds loosest" -- there is nothing there to bind.
+print("postfix(1 2)       %v   <- two expressions, no operator\n" postfix(1 2))
+
+// A comma IS an operator, named tuple, and it fuses its operands into one
+// value.  That is the whole difference between the two separators.
+print("postfix(1,2)       %v\n" postfix(1,2))
+
+print("\n=== 2. the comma chains; arithmetic outranks it ===\n\n")
+
+// Left-associative, so a run of commas builds one list however long.
+print("postfix(1,2,3,4)   %v\n" postfix(1,2,3,4))
+
+// Every binary operator binds tighter than the comma, so the operator runs
+// first and the comma collects the result.  Read the two compiled forms
+// against each other: the add lands in a different place.
+print("postfix(1+2,3)     %v   -> %v\n" postfix(1+2,3) (1+2,3))
+print("postfix(1,2+3)     %v   -> %v\n" postfix(1,2+3) (1,2+3))
+
+print("\n=== 3. one space changes the arity ===\n\n")
+
+// Here is the pair worth staring at.  Commas all the way down make ONE value;
+// a single space in the middle makes TWO, each one a list.
+print("postfix(1,2,3,4)   %v\n" postfix(1,2,3,4))
+print("postfix(1,2 3,4)   %v\n" postfix(1,2 3,4))
+
+// So a space inside a command's parens separates arguments -- the extra
+// parens in the second line below buy nothing.  Same token sequence; the
+// printed form differs only in the spacing left where the parens were.
+print("\npostfix(size(1,2 3,4))      %v\n" postfix(size(1,2 3,4)))
+print("postfix(size((1,2) (3,4)))  %v\n" postfix(size((1,2) (3,4))))
+
+// Supply more arguments than a command wants and it is overdriven: it runs
+// once per extra value, and the call's own value is a stream of the results.
+// This is the usual reason a stray space changes behavior instead of erroring
+// -- one print call below, two lines of output.
+print("\none verb, two values:\n")
+print("  [%v]\n" (1,2 3,4))
+
+print("\n=== 4. a newline inside an unfinished expression is a space ===\n\n")
+
+// An expression that cannot be finished yet is held open, and the newline
+// joins what follows as whitespace.  At a terminal the hold is visible as a
+// "> " prompt on the next line; on a pipe the prompts are switched off, so
+// the join is silent.  Same compiled form either way:
+print("postfix(1,2 3,4)   %v   <- written on one line\n" postfix(1,2 3,4))
+print("postfix(1,2        %v   <- broken after the 2\n" postfix(1,2
+3,4))
+
+// Which means where you break a line decides the arity, exactly as a space
+// does.  Break after an operator or beside a comma; break between two
+// operands and you have asked for another argument.
+//
+// Inside a quoted string the rule inverts -- a string does not span lines on
+// its own, and a trailing backslash is what joins them, adding no newline:
+print("one \
+string, joined by the backslash\n")
+
+print("\n=== 5. the colon marks a keyword, and parens promote it ===\n\n")
+
+// ":name value" hands the value over as a keyword instead of a positional.
+// The compiled arity tells you which: [positionals|keywords|...].
+print("postfix(size(1 :a 2))    %v\n" postfix(size(1 :a 2)))
+
+// A keyword's value is taken after the comma has done its work, so a
+// comma-list goes over whole as one keyword value.
+print("postfix(size(:a 1,2))    %v\n" postfix(size(:a 1,2)))
+
+// A colon with nothing after it is a keyword with no value, which is how the
+// bare-flag idiom works.
+print("postfix(size(:a))        %v\n" postfix(size(:a)))
+
+// One more paren and the keywords stop being keywords: they become an
+// attrlist, passed as an ordinary positional value.  Note the attrlist token
+// appearing in the second form, and the keyword count dropping to zero.
+print("\npostfix(size(:a 1))      %v\n" postfix(size(:a 1)))
+print("postfix(size((:a 1)))    %v\n" postfix(size((:a 1))))
+
+// That promoted group is a first-class object with named fields.
+al=(:a 1 :b 2)
+print("\nal=(:a 1 :b 2) is %v; al.a is %v and al.b is %v\n" istype(al :sym) al.a al.b)
+
+print("\n=== 6. the delimiters only matter when the group is empty ===\n\n")
+
+// Each group goes into a variable first, because istype() is documented to
+// report on what it is handed WITHOUT evaluating it -- ask it about a literal
+// and it answers about the unevaluated expression, not the value.
+//
+// Non-empty, the three pairs are interchangeable: the CONTENTS decide what
+// gets built.  Commas build a list...
+a=(1,2)
+b=[1,2]
+c={1,2}
+print("(1,2) [1,2] {1,2} are all %v %v %v\n" istype(a :sym) istype(b :sym) istype(c :sym))
+
+// ...and whitespace builds a stream, in any of the three.
+p=(1 2)
+q=[1 2]
+r={1 2}
+print("(1 2) [1 2] {1 2} are all %v %v %v\n" istype(p :sym) istype(q :sym) istype(r :sym))
+print("  and the stream holds what you wrote: list((1 2)) is %v\n" list(p))
+
+// Empty is the one case with nothing inside to decide, so there the
+// delimiter itself picks the type -- which is why all three pairs exist.
+print("\npostfix([])        %v\n" postfix([]))
+print("postfix({})        %v\n" postfix({}))
+print("postfix(())        %v\n" postfix(()))
+
+print("\n=== 7. the whole thing, in one line of each ===\n\n")
+
+print("  whitespace   separates; compiles to no operator\n")
+print("  comma        combines; compiles to tuple, outranked by arithmetic\n")
+print("  newline      whitespace, when an expression is still open\n")
+print("  backslash    joins lines INSIDE a string, and only there\n")
+print("  colon        makes the next value a keyword, not a positional\n")
+print("  ( ) [ ] { }  decide the type only when the group is empty\n")
+print("  position     a space-group is arguments in a command's parens,\n")
+print("               a stream anywhere else\n\n")
+
+true

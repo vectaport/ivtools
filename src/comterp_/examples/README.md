@@ -29,6 +29,20 @@ comterp run src/comterp_/examples/<name>.comt
   `(stream).field` lift over `$$barnyard`, reading one field across every
   object in the list at once.
 
+- **grouping.comt** -- what whitespace, newlines, commas, colons and the
+  three delimiter pairs each compile to, with `postfix()` as the witness on
+  every claim so none of it has to be taken on trust. The headline is that
+  whitespace is not an operator at all -- it compiles to no token, which is
+  why one space changes a command's arity: `(1,2,3,4)` is one value and
+  `(1,2 3,4)` is two, and `f(a,b c,d)` is the same token sequence as
+  `f((a,b) (c,d))`. A newline inside an unfinished expression is just more
+  whitespace (the terminal's `> ` prompt is that state made visible), while
+  inside a quoted string only a trailing backslash joins lines. Also: a
+  colon's keyword promoted into an attrlist by one more paren, and the three
+  delimiter pairs turning out to be interchangeable except when the group is
+  empty, which is the whole reason all three exist. `doc/GROUPING.md` is the
+  same rules as half a page of prose.
+
 - **testpatterns.comt** -- classic signal/video test pattern generators
   (ramp, sawtooth, square wave, staircase, triangle wave, sine wave),
   each a single overdriven stream expression: `..` for the range, `%%`
