@@ -46,6 +46,12 @@ HELD = b"> "
 # {port} is filled in with a free port the interpreter is told to bind.
 # A graphical backend takes its command port its own way:
 #   COMTERP_MCP_CMD="comdraw -stdin_off -comdraw {port}"
+# How long to wait for that prompt before the marker goes out. comterp writes
+# it in the same read-and-parse cycle as the line, so this only has to cover
+# the round trip; waiting longer would delay every expression that replies
+# with nothing.
+HELD_WAIT = 0.25
+
 COMTERP_CMD = os.environ.get("COMTERP_MCP_CMD", "comterp listen {port}")
 DEFAULT_TIMEOUT = float(os.environ.get("COMTERP_MCP_TIMEOUT", "30"))
 SEED_SCRIPT = os.environ.get("COMTERP_MCP_SEED", "")
@@ -215,13 +221,20 @@ class ComterpSession(object):
             notes.append("output %r was left unread by an earlier call, whose "
                          "reply this server judged complete too early" % stale)
 
-        # A reply of "> " alone means the parse is open -- and is also what
-        # print("> ") writes from an expression still running. Nothing in band
-        # separates the two, so the open-parse reading is always taken: it
-        # costs a value that turns up in a later reply, where writing the
-        # marker into an open bracket costs the whole session.
-        self._collect(lambda b: b == HELD or b.endswith(b"\n"),
-                      deadline, timeout)
+        # "> " alone is comterp's whole reply to an incomplete line, and it is
+        # written as soon as that line is read, so a brief wait settles whether
+        # the parse is open. It is also what print("> ") writes from an
+        # expression still running; nothing in band separates the two, so the
+        # open-parse reading is always taken, costing a value that turns up in
+        # a later reply where the other reading costs the whole session.
+        held_by = time.time() + HELD_WAIT
+        while (self.buf != HELD and not self.buf.endswith(b"\n")
+               and time.time() < held_by):
+            self._read(0.05)
+        # Past the wait with nothing: a command that completed without printing
+        # (return() clears its flag and prints no value) or one still running.
+        # The marker is safe behind either -- it waits unread on the socket
+        # until the expression ends and comterp reads again.
         if self.buf == HELD:
             self.buf = b""
             self.held.append(expression)
@@ -237,11 +250,7 @@ class ComterpSession(object):
             notes.append("this fragment was already complete, so it was "
                          "evaluated rather than held")
 
-        reply, completed = self._frame(deadline, timeout)
-        if completed:
-            notes.append("this expression was unfinished and the end-of-reply "
-                         "print completed it -- pass hold to continue it in "
-                         "the next call instead")
+        reply = self._frame(deadline, timeout)
 
         lost, self.lost = self.lost, ""
         held, self.held = self.held, []
@@ -253,52 +262,31 @@ class ComterpSession(object):
         return reply, "; ".join(notes)
 
     def _frame(self, deadline, timeout):
-        """Read a whole reply; also report whether the marker completed it.
+        """Read a whole reply, up to the marker that stands last.
 
-        The marker goes out without waiting on the expression's own output, so
-        nothing here reads completion from a first output line. It ends the
-        reply only once it has stood as the last thing on the socket for
-        SETTLE: update() yields to the reactor servicing this connection, so a
-        marker can be evaluated nested, mid-run, and be written ahead of the
-        value it was meant to follow.
+        A marker goes out only once the parse is known not to be open, so an
+        expression's own output cannot be mistaken for one: text ending in
+        "> " is print("> "), not a prompt. The marker ends the reply only once
+        it has stood as the last thing on the socket for SETTLE, since update()
+        yields to the reactor servicing this connection and a marker can be
+        evaluated nested, mid-run, and written ahead of the value it follows.
         """
         marker = SENTINEL.encode("utf-8")
         sent = 0
         while True:
             self._send('print("%s")' % SENTINEL)
             sent += 1
-            self._collect(lambda b: b.count(marker) >= sent
-                          or b.endswith(HELD), deadline, timeout)
-            if marker not in self.buf and self.buf.endswith(HELD):
-                # The expression left a parse open behind its own output, so
-                # the marker was read as a continuation of it and cannot run.
-                # The open parse now holds text nobody meant, and only a new
-                # process clears it.
-                text = self._take()
-                self.wedged = ("an expression left its parse open behind its "
-                               "output, absorbing the end-of-reply marker")
-                raise RuntimeError(
-                    "this expression left a parse open after writing %r, so "
-                    "the end-of-reply marker was read as part of it and that "
-                    "parse now holds text nobody meant. Call comterp_restart, "
-                    "and pass hold to build an expression across calls."
-                    % text
-                )
+            self._collect(lambda b: b.count(marker) >= sent,
+                          deadline, timeout)
             self._read(SETTLE)
             # Only real output behind the last marker means the expression was
             # still running when that marker ran. Whitespace is the marker
             # reply's own line terminator, which an absorbed marker lacks.
             if not self.buf.rpartition(marker)[2].strip():
                 break
-        pieces = self.buf.split(marker)
+        text = b"".join(self.buf.split(marker)).decode("utf-8", "replace")
         self.buf = b""
-        # An open parse writes "> " and then takes the marker's own line as its
-        # continuation, so that prompt is all that precedes the first echo.
-        completed = pieces[0] == HELD
-        if completed:
-            pieces[0] = b""
-        text = b"".join(pieces).decode("utf-8", "replace")
-        return text.strip("\n"), completed
+        return text.strip("\n")
 
     def _send(self, line):
         try:

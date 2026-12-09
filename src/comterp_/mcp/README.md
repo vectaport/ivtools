@@ -133,6 +133,13 @@ The server writes one sentinel `print()` and reads to the marker's echo, which
 makes the reply's shape irrelevant -- a scalar, a multi-line list, a
 `comterp: (N) message` diagnostic, a value that itself begins `> `.
 
+The marker goes out once the open-parse prompt has had its moment to arrive
+and has not, so it is never written into an unfinished expression. It does not
+wait on the expression's own output, because there may be none: `return()`
+completes at the top level printing no value and no newline, and the marker is
+the only thing that frames that reply. Nor does it need to wait -- an
+expression still running leaves the marker unread on the socket until it ends.
+
 **That framing is unsound for an expression that yields to the reactor.**
 `update([usec])` is documented as "yield to ACE reactor event loop", and the
 reactor services this very connection, so comterp will read and evaluate the
@@ -210,7 +217,10 @@ same:
 
 One branch costs a value, the other costs the session, and nothing in band
 licenses the second. A line also parses whole or not at all, so there is no
-expression that writes output *and* leaves a parse open behind it.
+expression that writes output *and* leaves a parse open behind it. That is why
+only a reply of `> ` **alone** is read as a prompt: in
+`print("a\n");print("> ");42` the `> ` is output like any other, and arrives
+with the value.
 
 The fragments join the way the terminal joins them: **the break is
 whitespace**. Since whitespace is comterp's argument separator, where a
