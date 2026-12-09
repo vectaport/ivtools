@@ -14,8 +14,9 @@
 // prompts through stdout whatever the flag says, and a pipe prompts not at
 // all, which is why this script reads the same in both.
 //
-// missing: the prompt as a socket client sees it, and that its text stays
-// with the connection that set it -- both need a socket client
+// missing: the prompt as a socket client sees it, that its text stays with
+// the connection that set it, and which text a slice installs -- all three
+// need a socket client
 
 ok=1
 
@@ -53,6 +54,13 @@ print("prompt(2)==2: %v\n" r==2)
 r=prompt(1 "__rdy__")
 ok=ok&&(r==1)
 print("prompt(1 \"__rdy__\")==1: %v\n" r==1)
+
+// a sliced string is taken as the slice, not as its backing string.  Which
+// text ends up installed needs a socket to see, so what is asserted here is
+// that the form is accepted and reports the flag
+r=prompt(1 ("abcdefg"@2:5))
+ok=ok&&(r==1)
+print("prompt(1 (\"abcdefg\"@2:5))==1: %v\n" r==1)
 
 // leave the interpreter as it was found, text included
 r=prompt(0 "(comt) ")

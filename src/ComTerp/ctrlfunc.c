@@ -634,9 +634,12 @@ void PromptFunc::execute() {
     ComValue strv(stack_arg(1));
     reset_stack();
 
-    /* interned: set_command_prompt() keeps the pointer, not a copy */
-    if (strv.is_string())
-      set_command_prompt(symbol_pntr(symbol_add((char*)strv.string_ptr())));
+    /* cstr(), not string_ptr(): a slice shares its parent's whole backing
+       string.  Interned, since set_command_prompt() keeps the pointer */
+    if (strv.is_string()) {
+      std::string scratch;
+      set_command_prompt(symbol_pntr(symbol_add((char*)strv.cstr(scratch))));
+    }
 
     /* the parser writes the per-statement prompt to stdout unconditionally,
        so this reaches a command socket and leaves a terminal as it is.  The
