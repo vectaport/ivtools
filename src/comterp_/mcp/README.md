@@ -183,15 +183,34 @@ it: hold every fragment but the last.
 ```
 
 `hold` says what the caller meant, not what happens. comterp decides whether
-a parse stays open, and the reply says which way it went, so a fragment that
-turns out to be unfinished without `hold` is reported rather than guessed at:
+a parse stays open and reports it as `> `, so a fragment that turns out to be
+unfinished without `hold` stays continuable rather than being written into:
 
 ```
-2*                -> (held)   [note: ... this fragment is unfinished --
-                               send the rest in the next call, or
-                               comterp_restart to abandon it]
+2*                -> (no value) [note: comterp's parse is open after '2*';
+                                 send the rest in the next call, or
+                                 comterp_restart to abandon it ...]
 3                 -> 6
 ```
+
+Nothing is ever written behind a `> `, and the reason is an asymmetry worth
+stating. `> ` alone is also what `print("> ")` writes from an expression that
+is still running, and no amount of waiting separates the two -- waiting is
+exactly what makes a long-running expression look like a fragment. So the
+open-parse reading is always taken, because the two mistakes do not cost the
+same:
+
+- Read as an open parse when the expression was merely slow: its value turns
+  up with a later reply, reported as output an earlier call left behind.
+  Recoverable.
+- Write the marker into a parse that really was open: it lands inside the
+  brackets, cannot run until they close, and the caller cannot close them
+  while the call is still waiting. The session is then lost -- variables,
+  funcs, drawing -- to `comterp_restart`.
+
+One branch costs a value, the other costs the session, and nothing in band
+licenses the second. A line also parses whole or not at all, so there is no
+expression that writes output *and* leaves a parse open behind it.
 
 The fragments join the way the terminal joins them: **the break is
 whitespace**. Since whitespace is comterp's argument separator, where a

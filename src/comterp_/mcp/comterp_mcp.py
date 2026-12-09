@@ -215,17 +215,25 @@ class ComterpSession(object):
             notes.append("output %r was left unread by an earlier call, whose "
                          "reply this server judged complete too early" % stale)
 
+        # A reply of "> " alone means the parse is open -- and is also what
+        # print("> ") writes from an expression still running. Nothing in band
+        # separates the two, so the open-parse reading is always taken: it
+        # costs a value that turns up in a later reply, where writing the
+        # marker into an open bracket costs the whole session.
+        self._collect(lambda b: b == HELD or b.endswith(b"\n"),
+                      deadline, timeout)
+        if self.buf == HELD:
+            self.buf = b""
+            self.held.append(expression)
+            note = ("comterp's parse is open after %s"
+                    % ", ".join(repr(f) for f in self.held))
+            if not hold:
+                note += ("; send the rest in the next call, or comterp_restart "
+                         "to abandon it. If instead this expression printed "
+                         '"> " and is still running, its value will arrive '
+                         "with a later reply")
+            return "", note
         if hold:
-            # A held parse answers "> " and nothing else; a fragment that was
-            # complete after all answers a value, and every value ends in a
-            # newline. Both are definite, so neither is read from a silence.
-            self._collect(lambda b: b == HELD or b.endswith(b"\n"),
-                          deadline, timeout)
-            if self.buf == HELD:
-                self.buf = b""
-                self.held.append(expression)
-                return "", ("comterp is holding %s, its parse still open"
-                            % ", ".join(repr(f) for f in self.held))
             notes.append("this fragment was already complete, so it was "
                          "evaluated rather than held")
 
@@ -259,7 +267,23 @@ class ComterpSession(object):
         while True:
             self._send('print("%s")' % SENTINEL)
             sent += 1
-            self._collect(lambda b: b.count(marker) >= sent, deadline, timeout)
+            self._collect(lambda b: b.count(marker) >= sent
+                          or b.endswith(HELD), deadline, timeout)
+            if marker not in self.buf and self.buf.endswith(HELD):
+                # The expression left a parse open behind its own output, so
+                # the marker was read as a continuation of it and cannot run.
+                # The open parse now holds text nobody meant, and only a new
+                # process clears it.
+                text = self._take()
+                self.wedged = ("an expression left its parse open behind its "
+                               "output, absorbing the end-of-reply marker")
+                raise RuntimeError(
+                    "this expression left a parse open after writing %r, so "
+                    "the end-of-reply marker was read as part of it and that "
+                    "parse now holds text nobody meant. Call comterp_restart, "
+                    "and pass hold to build an expression across calls."
+                    % text
+                )
             self._read(SETTLE)
             # Only real output behind the last marker means the expression was
             # still running when that marker ran. Whitespace is the marker
