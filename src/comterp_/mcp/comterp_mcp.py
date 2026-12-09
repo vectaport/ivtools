@@ -4,10 +4,11 @@
 Speaks newline-delimited JSON-RPC 2.0 on stdin/stdout (the MCP stdio
 transport) and drives one long-lived interpreter over its command socket.
 
-That transport is what keeps this server small. It writes no banner and no
-"(comt) " prompt, answers one request with one reply, and reports an open
-parse as "> ", so nothing here has to infer any of it from a byte stream
-shaped for a human at a terminal.
+That transport is what keeps this server small. It writes no banner, answers
+one request with one reply, reports an open parse as "> ", and -- once asked
+with prompt(1) -- marks the end of each reply with the same prompt a terminal
+gets. Every boundary is therefore read rather than inferred, so nothing here
+has to time a silence or write a marker of its own into the session.
 
 Nothing but protocol messages may ever reach stdout; diagnostics go to stderr.
 """
@@ -20,37 +21,24 @@ import socket
 import subprocess
 import sys
 import time
-import uuid
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "comterp"
 SERVER_VERSION = "0.2.0"
 
-# Printed to mark the end of a reply, since the transport carries no
-# end-of-reply signal of its own. One marker serves every call: an unanswered
-# expression wedges the session, and only a new process -- and so a new
-# socket -- clears it.
-SENTINEL = "__ivtools_mcp_eor_%s__" % uuid.uuid4().hex[:12]
-
-# How long a marker echo must stand as the last thing on the socket before the
-# reply counts as whole. update() yields to the ACE reactor, which services
-# this very connection, so an expression that yields mid-run can have the
-# marker evaluated nested and go on writing afterwards.
-SETTLE = 0.25
-
-# comterp's entire reply when a parse stays open, written as a prompt. It is
-# also what print("> ") writes, so it is read as a held parse only where the
-# caller said to expect one.
+# comterp's prompt pair, once a connection has asked for it with prompt().
+# PROMPT is written when the interpreter is ready for the next statement, so
+# it ends a reply -- including the reply of a statement that yields no value,
+# which sends no other bytes at all. HELD is the whole reply while a parse
+# stays open, and carries no prompt behind it.
+PROMPT = b"(comt) "
 HELD = b"> "
 
-# {port} is filled in with a free port the interpreter is told to bind.
-# A graphical backend takes its command port its own way:
-#   COMTERP_MCP_CMD="comdraw -stdin_off -comdraw {port}"
-# How long to wait for that prompt before the marker goes out. comterp writes
-# it in the same read-and-parse cycle as the line, so this only has to cover
-# the round trip; waiting longer would delay every expression that replies
-# with nothing.
-HELD_WAIT = 0.25
+# How long a lone HELD must stand before it is read as an open parse. It is
+# also what print("> ") writes from an expression still running, and nothing
+# in band separates the two; neither reading can damage the session, since
+# nothing is ever written behind it.
+SETTLE = 0.25
 
 COMTERP_CMD = os.environ.get("COMTERP_MCP_CMD", "comterp listen {port}")
 DEFAULT_TIMEOUT = float(os.environ.get("COMTERP_MCP_TIMEOUT", "30"))
@@ -111,19 +99,44 @@ class ComterpSession(object):
                 "cannot run %r (%s). Set COMTERP_MCP_CMD to the command that "
                 "starts your interpreter." % (" ".join(argv), exc)
             )
+        self.buf = b""
+        self.held = []
+        self.wedged = ""
         try:
             self.sock = self._connect(port)
+            self._opt_in()
         except Exception:
             # Half a session is worse than none: the process is alive, so
             # ensure() would pass and every later call would fail on a socket
             # that was never made. Clear it and let the next call start over.
             self.close()
             raise
-        self.buf = b""
-        self.held = []
-        self.wedged = ""
         if SEED_SCRIPT:
             self.eval('run("%s")' % SEED_SCRIPT)
+
+    def _opt_in(self):
+        """Ask this connection for a prompt after each statement.
+
+        The prompt is what frames a reply. Without it a statement that yields
+        no value -- return(), update() -- sends no bytes, so nothing marks
+        where one reply ends and the next begins, and a client is left timing
+        the silence.
+        """
+        self._send("prompt(1)")
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if self.buf.endswith(PROMPT):
+                self.buf = b""
+                return
+            # A reply that stands complete without a prompt behind it is the
+            # answer of an interpreter that has no prompt() to call.
+            if not self._read(0.2) and self.buf.endswith(b"\n"):
+                break
+        raise RuntimeError(
+            "this interpreter does not prompt on its command socket: prompt(1) "
+            "answered %r. It predates the prompt() command -- rebuild ivtools, "
+            "or point COMTERP_MCP_CMD at a newer binary." % self._take()
+        )
 
     def _connect(self, port, timeout=10):
         deadline = time.time() + timeout
@@ -190,10 +203,11 @@ class ComterpSession(object):
     def eval(self, expression, timeout=None, hold=False):
         """Evaluate one expression; return (reply_text, note).
 
-        The expression goes over on its own. comterp answers "> " when its
-        parse is still open -- either the caller asked to hold a fragment or
-        sent an unfinished one -- and otherwise answers the value, which the
-        marker written behind it confirms has arrived whole.
+        The expression goes over on its own and nothing follows it. comterp
+        answers "> " when its parse is still open -- either the caller asked
+        to hold a fragment or sent an unfinished one -- and otherwise answers
+        the value, ending with the prompt that says it is ready for the next
+        statement.
 
         note carries what the reply alone cannot show: that a fragment is
         being held, that one was just completed, or that the interpreter
@@ -221,36 +235,33 @@ class ComterpSession(object):
             notes.append("output %r was left unread by an earlier call, whose "
                          "reply this server judged complete too early" % stale)
 
-        # "> " alone is comterp's whole reply to an incomplete line, and it is
-        # written as soon as that line is read, so a brief wait settles whether
-        # the parse is open. It is also what print("> ") writes from an
-        # expression still running; nothing in band separates the two, so the
-        # open-parse reading is always taken, costing a value that turns up in
-        # a later reply where the other reading costs the whole session.
-        held_by = time.time() + HELD_WAIT
-        while (self.buf != HELD and not self.buf.endswith(b"\n")
-               and time.time() < held_by):
-            self._read(0.05)
-        # Past the wait with nothing: a command that completed without printing
-        # (return() clears its flag and prints no value) or one still running.
-        # The marker is safe behind either -- it waits unread on the socket
-        # until the expression ends and comterp reads again.
-        if self.buf == HELD:
-            self.buf = b""
-            self.held.append(expression)
-            note = ("comterp's parse is open after %s"
-                    % ", ".join(repr(f) for f in self.held))
-            if not hold:
-                note += ("; send the rest in the next call, or comterp_restart "
-                         "to abandon it. If instead this expression printed "
-                         '"> " and is still running, its value will arrive '
-                         "with a later reply")
-            return "", note
+        # The reply ends at a prompt. Until one arrives there is nothing to
+        # decide and nothing to send: an expression still running leaves the
+        # socket quiet, and quiet is not a signal.
+        while True:
+            self._collect(lambda b: b.endswith(PROMPT) or b == HELD,
+                          deadline, timeout)
+            if self.buf.endswith(PROMPT):
+                break
+            # Exactly "> ", nothing else. An open parse is the interpreter
+            # waiting on this client, so nothing further will come; the same
+            # two bytes from print("> ") are followed by more. Where the
+            # caller said to expect an open parse, take it at its word;
+            # otherwise let the quiet stand for SETTLE first.
+            if hold or not self._read(SETTLE):
+                self.buf = b""
+                self.held.append(expression)
+                note = ("comterp's parse is open after %s"
+                        % ", ".join(repr(f) for f in self.held))
+                if not hold:
+                    note += ("; send the rest in the next call, or "
+                             "comterp_restart to abandon it")
+                return "", note
         if hold:
             notes.append("this fragment was already complete, so it was "
                          "evaluated rather than held")
-
-        reply = self._frame(deadline, timeout)
+        reply = self.buf[:-len(PROMPT)].decode("utf-8", "replace").strip("\n")
+        self.buf = b""
 
         lost, self.lost = self.lost, ""
         held, self.held = self.held, []
@@ -260,33 +271,6 @@ class ComterpSession(object):
             notes.append("completes the expression held by %s"
                          % ", ".join(repr(frag) for frag in held))
         return reply, "; ".join(notes)
-
-    def _frame(self, deadline, timeout):
-        """Read a whole reply, up to the marker that stands last.
-
-        A marker goes out only once the parse is known not to be open, so an
-        expression's own output cannot be mistaken for one: text ending in
-        "> " is print("> "), not a prompt. The marker ends the reply only once
-        it has stood as the last thing on the socket for SETTLE, since update()
-        yields to the reactor servicing this connection and a marker can be
-        evaluated nested, mid-run, and written ahead of the value it follows.
-        """
-        marker = SENTINEL.encode("utf-8")
-        sent = 0
-        while True:
-            self._send('print("%s")' % SENTINEL)
-            sent += 1
-            self._collect(lambda b: b.count(marker) >= sent,
-                          deadline, timeout)
-            self._read(SETTLE)
-            # Only real output behind the last marker means the expression was
-            # still running when that marker ran. Whitespace is the marker
-            # reply's own line terminator, which an absorbed marker lacks.
-            if not self.buf.rpartition(marker)[2].strip():
-                break
-        text = b"".join(self.buf.split(marker)).decode("utf-8", "replace")
-        self.buf = b""
-        return text.strip("\n")
 
     def _send(self, line):
         try:

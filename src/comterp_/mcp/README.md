@@ -16,6 +16,9 @@ envelope around that and nothing more.
   the in-tree ACE-lite, which is the default, or `--with-ace`. The server
   talks to the interpreter over its command socket, so a build that cannot
   listen cannot be driven.
+- That interpreter must have `prompt()`. The server calls `prompt(1)` on
+  connecting and refuses to run against a build that answers `nil`, naming
+  the rebuild: without the prompt there is no reply boundary to read.
 - Python 3.6 or later -- standard library only, nothing to install
 
 Not yet wired into `make install`; run it from the source tree.
@@ -127,49 +130,31 @@ every later call.
 `update()`; the next section is that in full, and it is the open question
 about this transport rather than a detail of it.
 
-### How a reply is framed, and what it cannot frame
+### How a reply is framed
 
-The server writes one sentinel `print()` and reads to the marker's echo, which
-makes the reply's shape irrelevant -- a scalar, a multi-line list, a
-`comterp: (N) message` diagnostic, a value that itself begins `> `.
-
-The marker goes out once the open-parse prompt has had its moment to arrive
-and has not, so it is never written into an unfinished expression. It does not
-wait on the expression's own output, because there may be none: `return()`
-completes at the top level printing no value and no newline, and the marker is
-the only thing that frames that reply. Nor does it need to wait -- an
-expression still running leaves the marker unread on the socket until it ends.
-
-**That framing is unsound for an expression that yields to the reactor.**
-`update([usec])` is documented as "yield to ACE reactor event loop", and the
-reactor services this very connection, so comterp will read and evaluate the
-marker *nested*, in the middle of the expression. Measured:
+`prompt(1)`, sent once when the session opens, asks comterp for the prompt it
+writes to a terminal after each statement. The reply is then whatever precedes
+it, which makes the reply's shape irrelevant -- a scalar, a multi-line list, a
+`comterp: (N) message` diagnostic, a value that itself begins `> `, or nothing
+at all:
 
 ```
-0.00s W 'print("early\n");usleep(500000);update();usleep(1000000);42\n'
-0.01s R 'early\n'
-0.51s R '__MARK__\n'      <- update() yielded; the marker ran here
-1.51s R '42\n'            <- the value, after the marker meant to follow it
+1+1                                      ->  2\n(comt)
+return()                                 ->  (comt)          no value printed
+2*                                       ->  >               parse open
+print("early\n");usleep(1);update();42    ->  early\n42\n(comt)
 ```
 
-Sending the expression and the marker in one write does not help; the marker
-still arrives at 0.51s. Neither does waiting: the server re-sends the marker
-until one stands last for `SETTLE`, which narrows the window but cannot close
-it -- an expression that yields and then falls silent longer than `SETTLE`
-still ends the reply early, and its remaining output then lands in a later
-call. The same expression down a **pipe** keeps the marker strictly behind it
-(`42\n__MARK__\n` arrive together at 1.51s), because plain `comterp` does not
-register stdin with the reactor; only `listen` and `server` do.
-
-So this transport buys the hold signal and the banner-free, prompt-free reply
-at the cost of reply framing for one shape of expression: `;`-sequenced work
-that yields partway through, which is ordinary in a drawing script
-(`rect(...);update();select(:all)`). Nothing in a client can fix it. Giving
-the *pipe* path an opt-in continuation prompt would, since the pipe already
-frames soundly -- that is a change in comterp, not here.
-
-A held expression is never framed this way: nothing is written behind a
-fragment, so `hold` is unaffected by any of the above.
+The third line is the open parse, and the only reply with no prompt behind it.
+The fourth is the one that matters most: `update([usec])` yields to the ACE
+reactor, which services this very connection, so anything this server had
+already put on the socket would be read and evaluated *nested*, in the middle
+of the expression. Framing on a prompt the interpreter writes itself means
+there is nothing on the socket to be caught that way -- no marker to arrive
+ahead of the value it was meant to follow, nothing to land inside an open
+bracket, and no silence to time. `;`-sequenced work that yields partway
+through is ordinary in a drawing script (`rect(...);update();select(:all)`),
+and it frames like anything else.
 
 An interpreter error and a `nil` are both ordinary results, returned as the
 value text. MCP's `isError` is set when the session itself failed -- the
@@ -200,27 +185,15 @@ unfinished without `hold` stays continuable rather than being written into:
 3                 -> 6
 ```
 
-Nothing is ever written behind a `> `, and the reason is an asymmetry worth
-stating. `> ` alone is also what `print("> ")` writes from an expression that
-is still running, and no amount of waiting separates the two -- waiting is
-exactly what makes a long-running expression look like a fragment. So the
-open-parse reading is always taken, because the two mistakes do not cost the
-same:
-
-- Read as an open parse when the expression was merely slow: its value turns
-  up with a later reply, reported as output an earlier call left behind.
-  Recoverable.
-- Write the marker into a parse that really was open: it lands inside the
-  brackets, cannot run until they close, and the caller cannot close them
-  while the call is still waiting. The session is then lost -- variables,
-  funcs, drawing -- to `comterp_restart`.
-
-One branch costs a value, the other costs the session, and nothing in band
-licenses the second. A line also parses whole or not at all, so there is no
-expression that writes output *and* leaves a parse open behind it. That is why
-only a reply of `> ` **alone** is read as a prompt: in
-`print("a\n");print("> ");42` the `> ` is output like any other, and arrives
-with the value.
+One ambiguity survives, and it is now harmless. `> ` alone is also what
+`print("> ")` writes from an expression still running, and nothing in band
+separates the two. The server waits a moment and then reads the quiet as the
+open parse it nearly always is. Being wrong costs a value, which arrives with
+a later reply and is reported there as output an earlier call left behind --
+and it cannot cost more than that, because nothing is ever written behind
+either one. Only a reply of `> ` **alone** is read this way: in
+`print("a\n");print("> ");42` the `> ` is output like any other and arrives
+with the value, followed by the prompt that ends the reply.
 
 The fragments join the way the terminal joins them: **the break is
 whitespace**. Since whitespace is comterp's argument separator, where a
@@ -274,9 +247,6 @@ bracket. It is refused instead, with the open fragments named.
 - **A blocking expression blocks.** `pause()`, or a loop that never ends,
   stops the session until `COMTERP_MCP_TIMEOUT` expires, after which the
   session is refused until restarted.
-- **An expression that yields to the reactor can be framed early**, and its
-  remaining output then surfaces in a later reply. See *How a reply is framed,
-  and what it cannot frame*.
 - **The interpreter's own stdout is not part of a reply.** `shell()` writes
   through `system()`, and `print(... :out|:err)` bypasses the command socket,
   so that text goes to this server's stderr -- where a client logs it -- and
