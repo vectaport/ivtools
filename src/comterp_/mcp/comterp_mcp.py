@@ -37,6 +37,9 @@ SERVER_VERSION = "0.2.0"
 # the first prompt, so a value that ended in the prompt's text would be
 # truncated there. prompt() keeps it to this connection, leaving the terminal
 # and every other client their own.
+#
+# It holds no ")": lineno(:comt true) rewrites a prompt by splicing the line
+# number in before the last one, which would move this boundary mid-session.
 PROMPT = ("__ivtools_mcp_rdy_%s__" % uuid.uuid4().hex[:12]).encode("utf-8")
 HELD = b"> "
 

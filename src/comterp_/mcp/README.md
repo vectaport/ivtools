@@ -152,6 +152,11 @@ text -- `print("done (comt) ")` would come back as `done `. `prompt()` keeps
 the text with the connection that set it, so the terminal and every other
 client keep their own.
 
+It also contains no `)`, which is what keeps `lineno(:comt true)` from moving
+the boundary underneath the session: that mode rewrites a prompt by splicing
+the line number in before its last `)`, turning `(comt) ` into `(comt:5) `,
+and leaves a prompt without one alone.
+
 The third line is the open parse, and the only reply with no prompt behind it.
 The fourth is the one that matters most: `update([usec])` yields to the ACE
 reactor, which services this very connection, so anything this server had

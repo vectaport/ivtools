@@ -634,10 +634,7 @@ void PromptFunc::execute() {
     ComValue strv(stack_arg(1));
     reset_stack();
 
-    /* the prompt doubles as a reply boundary for a client that frames on it,
-       so a client that cannot afford to see its own prompt text inside a
-       value passes one of its own.  Interned, since set_command_prompt()
-       keeps the pointer rather than a copy */
+    /* interned: set_command_prompt() keeps the pointer, not a copy */
     if (strv.is_string())
       set_command_prompt(symbol_pntr(symbol_add((char*)strv.string_ptr())));
 
