@@ -251,15 +251,16 @@ ComterpHandler::handle_input (ACE_HANDLE fd)
       const char* saved_prompt = get_command_prompt();
       int saved_any_out = get_command_prompt_any_out();
       set_command_prompt_any_out(fd == 0 ? 0 : _prompting);
-      if (fd != 0 && _prompt_strid != -1)
+      if (_prompt_strid != -1)
 	set_command_prompt(symbol_pntr(_prompt_strid));
       int  status = comterp_->ComTerp::run(false /* !once */,
 			   reentrant ? true : comterp_->force_nested() /* nested */);
-      if (fd != 0) {
+      /* stdin keeps its text like any other connection -- the flag is what
+         it has no use for, prompting through stdout either way */
+      if (fd != 0)
 	_prompting = get_command_prompt_any_out();
-	if (get_command_prompt() != saved_prompt)
-	  _prompt_strid = symbol_add((char*)get_command_prompt());
-      }
+      if (get_command_prompt() != saved_prompt)
+	_prompt_strid = symbol_add((char*)get_command_prompt());
       set_command_prompt(saved_prompt);
       set_command_prompt_any_out(saved_any_out);
       if (reentrant) {
