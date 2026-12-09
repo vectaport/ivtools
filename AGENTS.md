@@ -260,6 +260,7 @@ C++ in a layer, read its docs:
 | `doc/POSTFIX-INDEXING.md` | ground-truth on postfix buffer layout & the two arity families (token counts vs. stack counts) |
 | `src/ComTerp/HACKING.md` | **the practical C++ how-to**: adding commands, keywords, error codes, refcounting, the patch workflow, naming, commit conventions |
 | `doc/LANGUAGE.md` | the ComTerp language from the user side |
+| `doc/GROUPING.md` | what whitespace, newlines, commas, colons and the three delimiter pairs compile to, and the rule that a group's position decides whether it is an argument list or a stream |
 | `src/DrawServ/HACKING.md` | adding distributed commands via the `DrawServCmd` mixin and `dist_script()`; the *REPL is the wire protocol* model |
 | `doc/APPENDIX-A..E-*.md` | drawing-editor usage, comterp examples, ivtools programming, Flowtran, layout-as-command |
 | `doc/ARG-LEVELS.md`, `doc/FUNC-AND-ARGS-DESIGN.md` | arg/keyword counting levels and the func-and-args design |
@@ -525,5 +526,7 @@ worth looking.
 - **Understand evaluation/parsing behavior** → `src/ComTerp/ARCHITECTURE.md`
   and `doc/POSTFIX-INDEXING.md`; confirm against the tests.
 - **Debug memory corruption** → `config/SANITIZE.md` (AddressSanitizer).
+- **Work out why a line parsed into the wrong number of arguments** →
+  `doc/GROUPING.md`, then run `src/comterp_/examples/grouping.comt`.
 - **Learn the language to write scripts** → `doc/LANGUAGE.md`, then
   read the `.comt` files in `src/comterp_/tests/` (the suite is the tutorial).
