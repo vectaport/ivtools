@@ -132,9 +132,10 @@ about this transport rather than a detail of it.
 
 ### How a reply is framed
 
-`prompt(1)`, sent once when the session opens, asks comterp for the prompt it
-writes to a terminal after each statement. The reply is then whatever precedes
-it, which makes the reply's shape irrelevant -- a scalar, a multi-line list, a
+`prompt(1 "<token>")`, sent once when the session opens, asks comterp for the
+prompt it writes to a terminal after each statement, under a text of this
+server's own choosing. The reply is then whatever precedes that token, which
+makes the reply's shape irrelevant -- a scalar, a multi-line list, a
 `comterp: (N) message` diagnostic, a value that itself begins `> `, or nothing
 at all:
 
@@ -144,6 +145,12 @@ return()                                 ->  (comt)          no value printed
 2*                                       ->  >               parse open
 print("early\n");usleep(1);update();42    ->  early\n42\n(comt)
 ```
+
+The token is unique per session, and that matters: a reply ends at the first
+prompt, so a prompt of fixed text would truncate any value that ended in that
+text -- `print("done (comt) ")` would come back as `done `. `prompt()` keeps
+the text with the connection that set it, so the terminal and every other
+client keep their own.
 
 The third line is the open parse, and the only reply with no prompt behind it.
 The fourth is the one that matters most: `update([usec])` yields to the ACE

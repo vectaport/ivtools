@@ -14,7 +14,8 @@
 // prompts through stdout whatever the flag says, and a pipe prompts not at
 // all, which is why this script reads the same in both.
 //
-// missing: the prompt as a socket client sees it (needs a socket client)
+// missing: the prompt as a socket client sees it, and that its text stays
+// with the connection that set it -- both need a socket client
 
 ok=1
 
@@ -46,10 +47,17 @@ r=prompt(2)
 ok=ok&&(r==2)
 print("prompt(2)==2: %v\n" r==2)
 
-// leave the interpreter as it was found
-r=prompt(0)
+// the prompt text comes along optionally, for a client that frames replies
+// on it: a reply ends at the first prompt, so a client whose values could
+// end in the prompt's own text passes a text of its own instead
+r=prompt(1 "__rdy__")
+ok=ok&&(r==1)
+print("prompt(1 \"__rdy__\")==1: %v\n" r==1)
+
+// leave the interpreter as it was found, text included
+r=prompt(0 "(comt) ")
 ok=ok&&(r==0)
-print("prompt(0) restores -- ==0: %v\n" r==0)
+print("prompt(0 \"(comt) \") restores -- ==0: %v\n" r==0)
 
 print("prompt: %v\n" ok)
 ok

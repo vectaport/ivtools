@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "comterp"
@@ -31,7 +32,12 @@ SERVER_VERSION = "0.2.0"
 # it ends a reply -- including the reply of a statement that yields no value,
 # which sends no other bytes at all. HELD is the whole reply while a parse
 # stays open, and carries no prompt behind it.
-PROMPT = b"(comt) "
+#
+# The text is this server's own, not the terminal's "(comt) ": a reply ends at
+# the first prompt, so a value that ended in the prompt's text would be
+# truncated there. prompt() keeps it to this connection, leaving the terminal
+# and every other client their own.
+PROMPT = ("__ivtools_mcp_rdy_%s__" % uuid.uuid4().hex[:12]).encode("utf-8")
 HELD = b"> "
 
 # How long a lone HELD must stand before it is read as an open parse. It is
@@ -122,7 +128,7 @@ class ComterpSession(object):
         where one reply ends and the next begins, and a client is left timing
         the silence.
         """
-        self._send("prompt(1)")
+        self._send('prompt(1 "%s")' % PROMPT.decode("utf-8"))
         deadline = time.time() + 5
         while time.time() < deadline:
             if self.buf.endswith(PROMPT):
@@ -137,6 +143,7 @@ class ComterpSession(object):
             "answered %r. It predates the prompt() command -- rebuild ivtools, "
             "or point COMTERP_MCP_CMD at a newer binary." % self._take()
         )
+
 
     def _connect(self, port, timeout=10):
         deadline = time.time() + timeout

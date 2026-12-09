@@ -65,6 +65,7 @@ ComterpHandler::ComterpHandler (ComTerpServ* serv)
     _log_only = 0;
     _alt_fd = -1;
     _prompting = 0;
+    _prompt_strid = -1;
 }
 
 ComterpHandler::~ComterpHandler() {
@@ -242,11 +243,19 @@ ComterpHandler::handle_input (ACE_HANDLE fd)
       comterp_->_fd = fd;
       comterp_->_outfunc = (fd == 0) ? (outfuncptr)&stdout_puts : (outfuncptr)&ComTerpServ::fd_fputs;
       /* stdin already prompts through stdout; a socket prompts only where
-         this connection asked for it */
+         this connection asked for it, with the text it asked for */
+      const char* saved_prompt = get_command_prompt();
       set_command_prompt_any_out(fd == 0 ? 0 : _prompting);
+      if (fd != 0 && _prompt_strid != -1)
+	set_command_prompt(symbol_pntr(_prompt_strid));
       int  status = comterp_->ComTerp::run(false /* !once */,
 			   reentrant ? true : comterp_->force_nested() /* nested */);
-      if (fd != 0) _prompting = get_command_prompt_any_out();
+      if (fd != 0) {
+	_prompting = get_command_prompt_any_out();
+	if (get_command_prompt() != saved_prompt)
+	  _prompt_strid = symbol_add((char*)get_command_prompt());
+	set_command_prompt(saved_prompt);
+      }
       if (reentrant) {
 	while (comterp_->stack_height() > stack_base) comterp_->pop_stack(false);
 	comterp_->_just_reset = old_just_reset;
