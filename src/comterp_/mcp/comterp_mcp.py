@@ -14,6 +14,7 @@ Nothing but protocol messages may ever reach stdout; diagnostics go to stderr.
 
 import json
 import os
+import select
 import shlex
 import socket
 import subprocess
@@ -25,16 +26,21 @@ PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "comterp"
 SERVER_VERSION = "0.2.0"
 
-# Written behind an expression comterp has already answered, to confirm the
-# whole reply is in hand: a value may span lines and TCP may deliver it in
-# pieces, and everything ahead of this marker's echo is that value. One marker
-# serves every call, because an unanswered expression wedges the session and
-# only a new process -- and so a new socket -- clears it.
+# Printed to mark the end of a reply, since the transport carries no
+# end-of-reply signal of its own. One marker serves every call: an unanswered
+# expression wedges the session, and only a new process -- and so a new
+# socket -- clears it.
 SENTINEL = "__ivtools_mcp_eor_%s__" % uuid.uuid4().hex[:12]
 
-# comterp's entire reply when a parse stays open. Every other reply ends in a
-# newline, the empty one that update() gives included, which is what tells the
-# two apart.
+# How long a marker echo must stand as the last thing on the socket before the
+# reply counts as whole. update() yields to the ACE reactor, which services
+# this very connection, so an expression that yields mid-run can have the
+# marker evaluated nested and go on writing afterwards.
+SETTLE = 0.25
+
+# comterp's entire reply when a parse stays open, written as a prompt. It is
+# also what print("> ") writes, so it is read as a held parse only where the
+# caller said to expect one.
 HELD = b"> "
 
 # {port} is filled in with a free port the interpreter is told to bind.
@@ -86,15 +92,27 @@ class ComterpSession(object):
                 # listen mode serves stdin as a session too. Leave it open and
                 # unused: closing it feeds the interpreter an immediate EOF.
                 stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                # shell() writes through system() and print(... :out|:err)
+                # bypasses the command socket, so this output never reaches a
+                # reply. It goes to this server's stderr, where a client logs
+                # it, rather than to a pipe nobody drains -- and never to this
+                # process's stdout, which carries the protocol.
+                stdout=sys.stderr.fileno(),
+                stderr=subprocess.STDOUT,
             )
         except OSError as exc:
             raise RuntimeError(
                 "cannot run %r (%s). Set COMTERP_MCP_CMD to the command that "
                 "starts your interpreter." % (" ".join(argv), exc)
             )
-        self.sock = self._connect(port)
+        try:
+            self.sock = self._connect(port)
+        except Exception:
+            # Half a session is worse than none: the process is alive, so
+            # ensure() would pass and every later call would fail on a socket
+            # that was never made. Clear it and let the next call start over.
+            self.close()
+            raise
         self.buf = b""
         self.held = []
         self.wedged = ""
@@ -150,6 +168,12 @@ class ComterpSession(object):
             self.sock = None
         if self.proc is None:
             return
+        for pipe in (self.proc.stdin,):
+            try:
+                if pipe is not None:
+                    pipe.close()
+            except (IOError, OSError, ValueError):
+                pass
         try:
             self.proc.terminate()
             self.proc.wait(timeout=5)
@@ -181,43 +205,76 @@ class ComterpSession(object):
             )
         self.ensure()
 
+        while self._read(0.01):   # anything already here predates this call
+            pass
+        stale = self._take() if self.buf else ""
         self._send(expression)
         deadline = time.time() + timeout
-        self._collect(lambda b: b.endswith(b"\n") or b == HELD, deadline, timeout)
-        if self.buf == HELD:
-            # One quiet read separates a held parse from a value that merely
-            # begins "> ", as print("> hi") does.
-            self._read(0.2)
-        if self.buf == HELD:
-            self.buf = b""
-            self.held.append(expression)
-            note = ("comterp is holding %s, its parse still open"
-                    % ", ".join(repr(frag) for frag in self.held))
-            if not hold:
-                note += ("; this fragment is unfinished -- send the rest in the "
-                         "next call, or comterp_restart to abandon it")
-            return "", note
-        self._collect(lambda b: b.endswith(b"\n"), deadline, timeout)
+        notes = []
+        if stale:
+            notes.append("output %r was left unread by an earlier call, whose "
+                         "reply this server judged complete too early" % stale)
 
-        self._send('print("%s")' % SENTINEL)
-        # The marker's own terminating newline is part of the token waited on.
-        # Stopping at the marker alone would leave that newline to arrive at
-        # the head of the next exchange, where a lone newline cannot be told
-        # apart from the empty reply that update() gives.
-        marker = ("%s\n" % SENTINEL).encode("utf-8")
-        self._collect(lambda b: marker in b, deadline, timeout)
-        raw, _, self.buf = self.buf.partition(marker)
-        reply = raw.decode("utf-8", "replace").strip("\n")
+        if hold:
+            # A held parse answers "> " and nothing else; a fragment that was
+            # complete after all answers a value, and every value ends in a
+            # newline. Both are definite, so neither is read from a silence.
+            self._collect(lambda b: b == HELD or b.endswith(b"\n"),
+                          deadline, timeout)
+            if self.buf == HELD:
+                self.buf = b""
+                self.held.append(expression)
+                return "", ("comterp is holding %s, its parse still open"
+                            % ", ".join(repr(f) for f in self.held))
+            notes.append("this fragment was already complete, so it was "
+                         "evaluated rather than held")
+
+        reply, completed = self._frame(deadline, timeout)
+        if completed:
+            notes.append("this expression was unfinished and the end-of-reply "
+                         "print completed it -- pass hold to continue it in "
+                         "the next call instead")
 
         lost, self.lost = self.lost, ""
         held, self.held = self.held, []
-        notes = []
         if lost:
-            notes.append(lost)
+            notes.insert(0, lost)
         if held:
             notes.append("completes the expression held by %s"
                          % ", ".join(repr(frag) for frag in held))
         return reply, "; ".join(notes)
+
+    def _frame(self, deadline, timeout):
+        """Read a whole reply; also report whether the marker completed it.
+
+        The marker goes out without waiting on the expression's own output, so
+        nothing here reads completion from a first output line. It ends the
+        reply only once it has stood as the last thing on the socket for
+        SETTLE: update() yields to the reactor servicing this connection, so a
+        marker can be evaluated nested, mid-run, and be written ahead of the
+        value it was meant to follow.
+        """
+        marker = SENTINEL.encode("utf-8")
+        sent = 0
+        while True:
+            self._send('print("%s")' % SENTINEL)
+            sent += 1
+            self._collect(lambda b: b.count(marker) >= sent, deadline, timeout)
+            self._read(SETTLE)
+            # Only real output behind the last marker means the expression was
+            # still running when that marker ran. Whitespace is the marker
+            # reply's own line terminator, which an absorbed marker lacks.
+            if not self.buf.rpartition(marker)[2].strip():
+                break
+        pieces = self.buf.split(marker)
+        self.buf = b""
+        # An open parse writes "> " and then takes the marker's own line as its
+        # continuation, so that prompt is all that precedes the first echo.
+        completed = pieces[0] == HELD
+        if completed:
+            pieces[0] = b""
+        text = b"".join(pieces).decode("utf-8", "replace")
+        return text.strip("\n"), completed
 
     def _send(self, line):
         try:
@@ -230,8 +287,11 @@ class ComterpSession(object):
         self.sock.settimeout(timeout)
         try:
             chunk = self.sock.recv(65536)
-        except socket.timeout:
+        except socket.timeout:   # checked first: it is an OSError too
             return False
+        except (socket.error, OSError) as exc:
+            raise RuntimeError("the interpreter's connection failed (%s). "
+                               "exit() and quit() end the session." % exc)
         if not chunk:
             raise RuntimeError("the interpreter closed the connection")
         self.buf += chunk

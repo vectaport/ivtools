@@ -112,30 +112,57 @@ after 4+4               '9\n'
 after nosuchthing(      '> '
 ```
 
-Every one of those is state this server would otherwise have to infer from a
+The first three are state this server would otherwise have to infer from a
 byte stream shaped for a human at a terminal -- which is what the stdin path
 is, prompts suppressed for a pipe (`disable_prompt()` in
-`src/comterp_/main.c`) precisely because nobody is reading them there. On the
-socket the state is reported, so the server reads it instead of guessing:
-whether a parse is open, whose output a reply is, and where one reply ends.
+`src/comterp_/main.c`) precisely because nobody is reading them there.
 
-That is also why a held expression now works against `comdraw` as well as
+`> ` is the one that matters most. It is immediate and definite, so a hold
+needs no guess: it is why a held expression works against `comdraw` as well as
 `comterp` -- holding `a=`, sending `5`, then `a+1` answers `6` -- and why an
 unclosed bracket is just an open parse rather than something that consumes
 every later call.
 
-### How a reply is framed
+"One reply per request" is the part that does not survive contact with
+`update()`; the next section is that in full, and it is the open question
+about this transport rather than a detail of it.
 
-A value always ends in a newline, the empty one that `update()` gives
-included; `> ` is comterp's whole reply when a parse stays open. Those two
-are what the server reads to tell a finished expression from a held one.
+### How a reply is framed, and what it cannot frame
 
-Behind an expression it has answered, the server writes one sentinel
-`print()` and reads to the marker's echo. That is what makes the reply's
-shape irrelevant -- a scalar, a multi-line list, a `comterp: (N) message`
-diagnostic, a value that itself begins `> ` -- and it is the only thing that
-makes "the whole value has arrived" a fact rather than a guess, since TCP may
-deliver a long one in pieces.
+The server writes one sentinel `print()` and reads to the marker's echo, which
+makes the reply's shape irrelevant -- a scalar, a multi-line list, a
+`comterp: (N) message` diagnostic, a value that itself begins `> `.
+
+**That framing is unsound for an expression that yields to the reactor.**
+`update([usec])` is documented as "yield to ACE reactor event loop", and the
+reactor services this very connection, so comterp will read and evaluate the
+marker *nested*, in the middle of the expression. Measured:
+
+```
+0.00s W 'print("early\n");usleep(500000);update();usleep(1000000);42\n'
+0.01s R 'early\n'
+0.51s R '__MARK__\n'      <- update() yielded; the marker ran here
+1.51s R '42\n'            <- the value, after the marker meant to follow it
+```
+
+Sending the expression and the marker in one write does not help; the marker
+still arrives at 0.51s. Neither does waiting: the server re-sends the marker
+until one stands last for `SETTLE`, which narrows the window but cannot close
+it -- an expression that yields and then falls silent longer than `SETTLE`
+still ends the reply early, and its remaining output then lands in a later
+call. The same expression down a **pipe** keeps the marker strictly behind it
+(`42\n__MARK__\n` arrive together at 1.51s), because plain `comterp` does not
+register stdin with the reactor; only `listen` and `server` do.
+
+So this transport buys the hold signal and the banner-free, prompt-free reply
+at the cost of reply framing for one shape of expression: `;`-sequenced work
+that yields partway through, which is ordinary in a drawing script
+(`rect(...);update();select(:all)`). Nothing in a client can fix it. Giving
+the *pipe* path an opt-in continuation prompt would, since the pipe already
+frames soundly -- that is a change in comterp, not here.
+
+A held expression is never framed this way: nothing is written behind a
+fragment, so `hold` is unaffected by any of the above.
 
 An interpreter error and a `nil` are both ordinary results, returned as the
 value text. MCP's `isError` is set when the session itself failed -- the
@@ -218,6 +245,14 @@ bracket. It is refused instead, with the open fragments named.
 - **A blocking expression blocks.** `pause()`, or a loop that never ends,
   stops the session until `COMTERP_MCP_TIMEOUT` expires, after which the
   session is refused until restarted.
+- **An expression that yields to the reactor can be framed early**, and its
+  remaining output then surfaces in a later reply. See *How a reply is framed,
+  and what it cannot frame*.
+- **The interpreter's own stdout is not part of a reply.** `shell()` writes
+  through `system()`, and `print(... :out|:err)` bypasses the command socket,
+  so that text goes to this server's stderr -- where a client logs it -- and
+  not to the caller. `comterp listen` also writes a per-expression log there,
+  which is why the two are not folded into replies.
 
 ## Listing it publicly
 
