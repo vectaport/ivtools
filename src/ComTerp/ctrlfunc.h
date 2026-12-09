@@ -255,4 +255,16 @@ public:
 
 };
 
+//: prompt command for ComTerp
+// prompt([flag]) -- set or toggle the per-statement prompt on a command socket
+class PromptFunc : public ComFunc {
+public:
+    PromptFunc(ComTerp*);
+
+    virtual void execute();
+    virtual const char* docstring() {
+      return "%s([flag]) -- set or toggle a prompt after each statement on this connection"; }
+
+};
+
 #endif /* !defined(_ctrlfunc_h) */

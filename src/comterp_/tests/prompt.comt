@@ -1,0 +1,55 @@
+// src/comterp_/tests/prompt.comt -- the per-statement prompt switch
+//
+// funcs: prompt print
+//
+// prompt() asks for a prompt after each statement on the connection that
+// calls it.  A command socket gets none by default, which is what a
+// scripting client wants, and what drawmo and DrawServ rely on.  A client
+// that has to frame replies needs one: nothing else marks where a reply
+// ends, and a statement that yields no value -- return() among them --
+// otherwise sends no bytes at all.
+//
+// What is scriptable here is the switch: what each call sets and reports.
+// Its effect is a property of the transport, so it is not -- a terminal
+// prompts through stdout whatever the flag says, and a pipe prompts not at
+// all, which is why this script reads the same in both.
+//
+// missing: the prompt as a socket client sees it (needs a socket client)
+
+ok=1
+
+// an explicit flag is set and reported back
+r=prompt(0)
+ok=ok&&(r==0)
+print("prompt(0)==0: %v\n" r==0)
+
+r=prompt(1)
+ok=ok&&(r==1)
+print("prompt(1)==1: %v\n" r==1)
+
+// setting what is already set is not a toggle
+r=prompt(1)
+ok=ok&&(r==1)
+print("prompt(1) again ==1: %v\n" r==1)
+
+// no argument toggles, and reports the side it landed on
+r=prompt()
+ok=ok&&(r==0)
+print("prompt() toggles 1 to 0 -- ==0: %v\n" r==0)
+
+r=prompt()
+ok=ok&&(r==1)
+print("prompt() toggles 0 to 1 -- ==1: %v\n" r==1)
+
+// any non-zero asks for the prompt, as mute() takes its flag
+r=prompt(2)
+ok=ok&&(r==2)
+print("prompt(2)==2: %v\n" r==2)
+
+// leave the interpreter as it was found
+r=prompt(0)
+ok=ok&&(r==0)
+print("prompt(0) restores -- ==0: %v\n" r==0)
+
+print("prompt: %v\n" ok)
+ok

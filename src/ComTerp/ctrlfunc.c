@@ -624,3 +624,25 @@ void EmptyFunc::execute() {
     // fprintf(stderr, "*** empty statement ***\n");
 }
 
+/*****************************************************************************/
+
+PromptFunc::PromptFunc(ComTerp* comterp) : ComFunc(comterp) {
+}
+
+void PromptFunc::execute() {
+    ComValue flagv(stack_arg(0));
+    reset_stack();
+
+    /* the parser writes the per-statement prompt to stdout unconditionally,
+       so this reaches a command socket and leaves a terminal as it is.  The
+       handler owns the setting per connection and reads it back after the
+       run; the continuation prompt is not gated here, it reaches every
+       connection already */
+    if (flagv.is_unknown())
+      set_command_prompt_any_out(!get_command_prompt_any_out());
+    else
+      set_command_prompt_any_out(flagv.int_val());
+    ComValue retval(get_command_prompt_any_out());
+    push_stack(retval);
+}
+

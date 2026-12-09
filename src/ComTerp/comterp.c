@@ -2138,6 +2138,7 @@ void ComTerp::add_defaults() {
     add_command("quit", new QuitFunc(this));
     add_command("exit", new ExitFunc(this));
     add_command("mute", new MuteFunc(this));
+    add_command("prompt", new PromptFunc(this));
     add_command("empty", new EmptyFunc(this));
 
     add_command("ctoi", new CtoiFunc(this));

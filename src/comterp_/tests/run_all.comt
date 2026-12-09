@@ -130,6 +130,10 @@ if(run("./char.comt")
   :then print("pass: char\n")
   :else print("FAIL: char\n");topok=false)
 
+if(run("./prompt.comt")
+  :then print("pass: prompt\n")
+  :else print("FAIL: prompt\n");topok=false)
+
 if(run("./help.comt")
   :then print("pass: help\n")
   :else print("FAIL: help\n");topok=false)
