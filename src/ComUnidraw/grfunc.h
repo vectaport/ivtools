@@ -30,6 +30,9 @@
 
 #include <ComUnidraw/unifunc.h>
 
+#include <vector>
+
+class OverlayComp;
 class OverlaySelection;
 class Graphic;
 class RasterOvComp;
@@ -44,6 +47,15 @@ public:
     void set_graphic_gs(AttributeList*, Graphic*);
     // reads gs keywords (:brush/:fgcolor/:bgcolor/:pattern/etc.) off the
     // list and applies them to the graphic, so export round-trips via MinGS.
+    void set_comp_attrs(AttributeList*, OverlayComp*);
+    // give the component its attribute list, :annotation taken off it and
+    // set as the component's annotation.
+    void get_arrows(AttributeList*, boolean& head, boolean& tail, float& arrow_scale);
+    // take :head, :tail and :arrowscale off the list, leaving the value
+    // passed in for any that is absent.
+protected:
+    static std::vector<OverlayComp*>* _made;
+    // when set, collects each component as its create command builds it.
 };
 
 //: rectangle drawing command for comdraw.
@@ -72,7 +84,16 @@ public:
     CreateLineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0,x1,y1) -- create a line"; }
+	return "compview=%s(x0,y0,x1,y1 :head :tail :arrowscale float) -- create a line"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    ":head                  draw an arrowhead at the last point",
+	    ":tail                  draw an arrowhead at the first point",
+	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
+	    nil
+	};
+	return keys;
+    }
 };
 
 //: ellipse drawing command for comdraw.
@@ -110,12 +131,13 @@ public:
     CreateMultiLineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "compview=%s(x0,y0[,x1,y1,...] :brush linepat,width :head :tail) -- create a multiline"; }
+	return "compview=%s(x0,y0[,x1,y1,...] :brush linepat,width :head :tail :arrowscale float) -- create a multiline"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":brush linepat,width   set line pattern/width for this graphic",
 	    ":head                  draw an arrowhead at the last point",
 	    ":tail                  draw an arrowhead at the first point",
+	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
 	    nil
 	};
 	return keys;
@@ -130,7 +152,16 @@ public:
     CreateOpenSplineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0[,x1,y1,...]) -- create an open spline"; }
+	return "compview=%s(x0,y0[,x1,y1,...] :head :tail :arrowscale float) -- create an open spline"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    ":head                  draw an arrowhead at the last point",
+	    ":tail                  draw an arrowhead at the first point",
+	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
+	    nil
+	};
+	return keys;
+    }
 };
 
 //: polygon drawing command for comdraw.
@@ -663,6 +694,25 @@ public:
     virtual void execute();
     virtual const char* docstring() { 
 	return "%s() -- vertically flip current selection"; }
+};
+
+//: command to build a group graphic out of child graphics
+// compview=picture([compview ...] :transform a00,a01,a10,a11,a20,a21) -- create a group
+class CreatePictureFunc : public CreateGraphicFunc {
+public:
+    CreatePictureFunc(ComTerp*,Editor*);
+    virtual void execute();
+    virtual boolean post_eval() { return true; }
+    // children are evaluated with paste mode held off
+    virtual const char* docstring() {
+	return "compview=%s([compview ...] :transform a00,a01,a10,a11,a20,a21) -- create a group graphic from unparented graphics, the form a group exports as"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    ":transform a00,a01,a10,a11,a20,a21   transform of the group as a whole, identity by default",
+	    nil
+	};
+	return keys;
+    }
 };
 
 #endif /* !defined(_grfunc_h) */

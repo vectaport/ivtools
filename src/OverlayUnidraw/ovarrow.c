@@ -375,6 +375,22 @@ boolean ArrowLineScript::IsA (ClassId id) {
     return ARROWLINE_SCRIPT == id || LineScript::IsA(id);
 }
 
+/* a create command takes what is left out from the editor's arrow and zoom
+   state, so a script meant to be evaluated spells out the defaults. */
+static void arrows_out(ostream& out, float arrow_scale, boolean head, boolean tail) {
+    boolean runnable = !OverlayScript::ptlist_parens();
+    if (runnable || arrow_scale != 1)
+	out << " :arrowscale " << arrow_scale;
+    if (head)
+	out << " :head";
+    else if (runnable)
+	out << " :head 0";
+    if (tail)
+	out << " :tail";
+    else if (runnable)
+	out << " :tail 0";
+}
+
 boolean ArrowLineScript::Definition (ostream& out) {
     ArrowLineOvComp* comp = (ArrowLineOvComp*) GetSubject();
     ArrowLine* aline = comp->GetArrowLine();
@@ -391,12 +407,7 @@ boolean ArrowLineScript::Definition (ostream& out) {
 
       out << "arrowline(";
       out << x0 << "," << y0 << "," << x1 << "," << y1;
-      if (arrow_scale != 1 )
-	out << " :arrowscale " << arrow_scale;
-      if (head) 
-	out << " :head";
-      if (tail)
-	out << " :tail";
+      arrows_out(out, arrow_scale, head, tail);
       MinGS(out);
       Annotation(out);
       Attributes(out);
@@ -783,12 +794,7 @@ boolean ArrowMultiLineScript::Definition (ostream& out) {
 	    }
 	}
     }
-    if (arrow_scale != 1 )
-	out << " :arrowscale " << arrow_scale;
-    if (head) 
-	out << " :head";
-    if (tail)
-	out << " :tail";
+    arrows_out(out, arrow_scale, head, tail);
     MinGS(out);
     Annotation(out);
     Attributes(out);    
@@ -1178,12 +1184,7 @@ boolean ArrowSplineScript::Definition (ostream& out) {
 	    }
 	}
     }
-    if (arrow_scale != 1 )
-	out << " :arrowscale " << arrow_scale;
-    if (head) 
-	out << " :head";
-    if (tail)
-	out << " :tail";
+    arrows_out(out, arrow_scale, head, tail);
     MinGS(out);
     Annotation(out);
     Attributes(out);

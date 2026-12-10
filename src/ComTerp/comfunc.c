@@ -288,22 +288,35 @@ AttributeList* ComFunc::stack_keys_post_eval(boolean symbol, ComValue& dflt) {
   }
   /* same walk as stack_key_post_eval's search loop, generalized to
      collect every keyword instead of stopping at the first match */
+  int nk = nkeys();
+  int* symidbuf = new int[nk];
+  int* offtopbuf = new int[nk];
+  int* argcntbuf = new int[nk];
   int count = 0;
-  while (count < nkeys()) {
+  while (count < nk) {
     ComValue& curr = comterp()->expr_top(offtop);
     if (!curr.is_type(ComValue::KeywordType)) break;
-    int key_symid = curr.symbol_val();
+    symidbuf[count] = curr.symbol_val();
+    argcntbuf[count] = 0;
+    skip_key_in_expr(offtop, argcntbuf[count]);
+    offtopbuf[count] = offtop;
     count++;
-    int argcnt = 0;
-    skip_key_in_expr(offtop, argcnt);
-    if (argcnt) {
-      comterp()->post_eval_expr(argcnt, offtop, pedepth()+1);
+  }
+
+  /* the walk runs last-written to first, so evaluate back up it to keep
+     keywords in the order they were written, as stack_keys() does */
+  for (int i=count-1; i>=0; i--) {
+    if (argcntbuf[i]) {
+      comterp()->post_eval_expr(argcntbuf[i], offtopbuf[i], pedepth()+1);
       ComValue val(comterp()->pop_stack(!symbol));
-      al->add_attr(key_symid, val);
+      al->add_attr(symidbuf[i], val);
     } else {
-      al->add_attr(key_symid, dflt);
+      al->add_attr(symidbuf[i], dflt);
     }
   }
+  delete [] symidbuf;
+  delete [] offtopbuf;
+  delete [] argcntbuf;
   return al;
 }
 

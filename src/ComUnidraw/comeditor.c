@@ -167,6 +167,7 @@ void ComEditor::AddCommands(ComTerp* comterp) {
     comterp->add_command("closedspline", new CreateClosedSplineFunc(comterp, this));
     comterp->add_command("raster", new CreateRasterFunc(comterp, this));
     comterp->add_command("pixmap", new CreateRasterFunc(comterp, this));
+    comterp->add_command("picture", new CreatePictureFunc(comterp, this));
 
     comterp->add_command("center", new CenterFunc(comterp, this));
     comterp->add_command("mbr", new MbrFunc(comterp, this));

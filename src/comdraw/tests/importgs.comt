@@ -49,6 +49,7 @@ print("text(14,\"hello\" :font \"%s\",\"Helvetica\",12)\n)\n" savefont :file tf)
 close(tf)
 kids=children(import(gspath))
 pastemode(1)
+// comlint:allow -- :transform is graphic state every create command reads back
 want=export(rect(0,0,50,50 :transform 1,0,0,1,0,0) :string :percomp)
 pastemode(0)
 got=export(at(kids 0) :string :percomp)
@@ -76,8 +77,8 @@ print("5 font(5); text(30,\"hello\" :transform 1,0,0,1,100,200) (expect :font %s
 
 // --- test 6: a font the file does supply is kept, and so is the position ---
 got=export(at(kids 4) :string :percomp)
-ok=ok&&(index(got ":font \""+savefont+"\"" :substr)!=nil)&&(index(got ":transform" :substr)==nil)
-print("6 font(5); text(14,\"hello\" :font ...) (expect :font %s, no :transform):\n  %s\n\n" savefont got)
+ok=ok&&(index(got ":font \""+savefont+"\"" :substr)!=nil)&&(index(got ":transform 1,0,0,1,0,0" :substr)!=nil)
+print("6 font(5); text(14,\"hello\" :font ...) (expect :font %s, identity :transform):\n  %s\n\n" savefont got)
 
 // --- test 7: text saved after being given a font is in the same place when
 //             read back, the font's line height differing from the text's ---

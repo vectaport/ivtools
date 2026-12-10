@@ -1471,6 +1471,8 @@ void DrawServ::SendAllToBackgroundEditor(DrawLink* link, DrawEditor* fged) {
 	}
     }
 
+    OverlayScript::ptlist_parens(oldflag);
+
     /* then send to new background connection pasted in front */
     if (original || linklist()->Number()>1) {
 	sbuf << "\n";
@@ -1522,6 +1524,8 @@ void DrawServ::SendAllToForegroundEditor(DrawLink* link, DrawEditor* bged) {
 	}
     }
     
+    OverlayScript::ptlist_parens(oldflag);
+
     /* then send to new foreground connection pasted in front and moved to back */
     if (original || linklist()->Number()>1) {
 	sbuf << "\n";

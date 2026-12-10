@@ -32,6 +32,21 @@ insertion. `paste(compview)` inserts an explicit graphic, but only if
 it isn't already parented — check with `parent(compview)`, which
 returns `nil` for anything not yet on the canvas.
 
+`picture()` creates a group, taking its members as arguments and the
+group's own graphic state and attributes as keywords:
+
+```
+g=picture(rect(0,0,5,5 :hp 3) rect(10,10,20,20) :team 9)
+size(g)        // 2
+at(g 0).hp     // 3
+undo()         // the whole group goes, as one step
+```
+
+Members built inside the call are pasted only as part of the group. One
+already on the canvas is refused, as `paste()` refuses it; `group()` is
+the command for those. This is also the text `export(g :string
+:percomp)` writes for a group, so running that text rebuilds it.
+
 **Graphic state** — font, brush, pattern, color, all selectable from
 menus or set by command. Colors can be specified by menu index or by
 RGB name in standard hex notation (`#RRGGBB`). Pattern masks can be
