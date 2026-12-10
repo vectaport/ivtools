@@ -7,7 +7,7 @@
 // script rather than ending the suite; the in-process tests run only if it
 // survives.
 //
-// funcs: import() export() children() at() brush() colors() pattern() rect()
+// funcs: import() export() children() at() brush() colors() pattern() font() rect()
 
 ok=true
 srand(int(time(:raw)))
@@ -35,13 +35,17 @@ if(!survived :then print("importgs: false\n");return(false))
 savebr=brush()
 savepat=pattern()
 savecol=colors()
+savefont=font()
 each(delete($$select(:all)))
 brush(65535,4)
 colors(2 3)
 pattern(3)
+font(5)
+newfont=font()
 tf=open(gspath "w")
 print("drawtool(\nrectangle(0,0,50,50),\nrectangle(0,0,50,50 :brush 65535,7 :nonepat),\n" :file tf)
-print("picture(\nrectangle(0,0,50,50)\n :brush 65535,3),\ntext(14,\"hello\" :transform 1,0,0,1,100,200)\n)\n" :file tf)
+print("picture(\nrectangle(0,0,50,50)\n :brush 65535,3),\ntext(14,\"hello\" :transform 1,0,0,1,100,200),\n" :file tf)
+print("text(14,\"hello\" :font \"%s\",\"Helvetica\",12)\n)\n" savefont :file tf)
 close(tf)
 kids=children(import(gspath))
 pastemode(1)
@@ -63,15 +67,23 @@ got=export(at(children(at(kids 2)) 0) :string :percomp)
 ok=ok&&(index(got ":brush" :substr)==nil)&&(index(got ":fgcolor" :substr)!=nil)
 print("4 picture(rectangle(0,0,50,50) :brush 65535,3) (expect no :brush on the child):\n  %s\n\n" got)
 
-// --- test 5: text given the editor's font stays where the file put it ---
+// --- test 5: text gets the editor's current font, not the startup one, and
+//             stays where the file put it ---
 got=export(at(kids 3) :string :percomp)
-ok=ok&&(index(got ":font" :substr)!=nil)&&(index(got ":transform 1,0,0,1,100,200" :substr)!=nil)
-print("5 text(14,\"hello\" :transform 1,0,0,1,100,200) (expect a :font, same :transform):\n  %s\n\n" got)
+ok=ok&&(newfont!=nil)&&(newfont!=savefont)
+ok=ok&&(index(got ":font \""+newfont+"\"" :substr)!=nil)&&(index(got ":transform 1,0,0,1,100,200" :substr)!=nil)
+print("5 font(5); text(14,\"hello\" :transform 1,0,0,1,100,200) (expect :font %s, same :transform):\n  %s\n\n" newfont got)
+
+// --- test 6: a font the file does supply is kept ---
+got=export(at(kids 4) :string :percomp)
+ok=ok&&(index(got ":font \""+savefont+"\"" :substr)!=nil)
+print("6 font(5); text(14,\"hello\" :font ...) (expect :font %s):\n  %s\n\n" savefont got)
 
 each(delete($$select(:all)))
 brush(savebr)
 pattern(savepat)
 colors(at(savecol 0) at(savecol 1))
+font(savefont)
 
 print("importgs: %v\n" ok)
 ok
