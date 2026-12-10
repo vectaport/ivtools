@@ -44,6 +44,7 @@ History:        Written by Scott E. Johnston, March 1989
 extern int _continuation_prompt;
 extern int _continuation_prompt_disabled;
 extern const char* get_command_prompt();
+extern int get_command_prompt_any_out();
 extern int stdout_puts(const char* s, void* ignored);
 unsigned _token_state_save = TOK_WHITESPACE;
 				/* variable to save token state between calls */
@@ -261,8 +262,9 @@ int bs_ident = 0;
 	 if (outfunc && !_continuation_prompt_disabled) {
 	   if (_continuation_prompt)
 	     (*outfunc) ( "> ", outfile);
-	   else if (outfunc == (int(*)(const char*,void*))&stdout_puts && *get_command_prompt()
-		    && buffer[0] != '\0')
+	   else if ((outfunc == (int(*)(const char*,void*))&stdout_puts
+		     || get_command_prompt_any_out())
+		    && *get_command_prompt() && buffer[0] != '\0')
 	     /* the line about to be read becomes *linenum+1 once the read
 	        below completes (++*linenum further down), so the prompt
 	        shows the number that line's own commands will see */

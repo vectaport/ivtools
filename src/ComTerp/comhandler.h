@@ -163,6 +163,16 @@ protected:
   int _alt_fd;
   // alternate fd (or portnum) to use when logging command lines
 
+  int _prompting;
+  // whether this connection asked, with prompt(), for a prompt after each
+  // statement; the parser's own flag is global, so it is installed from here
+  // before each run and read back after
+
+  int _prompt_strid;
+  // symbol id of the prompt text this connection asked for, or -1 to leave
+  // the interpreter's own; carried per connection like _prompting, so one
+  // client's prompt is not imposed on the terminal or on another client
+
   std::vector<char> _pending_line;
   // bytes read so far for a line still incomplete when the reactor
   // last returned control; carried across handle_input() calls so a

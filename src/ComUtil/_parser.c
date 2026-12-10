@@ -45,6 +45,7 @@ int _continuation_prompt;
 int _continuation_prompt_disabled = 0;
 static const char* _command_prompt_string = "";
 static int _prompt_lineno_mode = 0;
+static int _command_prompt_any_out = 0;
 
 void set_continuation_prompt_disabled(int val) { _continuation_prompt_disabled = val; }
 int get_continuation_prompt_disabled() { return _continuation_prompt_disabled; }
@@ -52,6 +53,8 @@ void set_command_prompt(const char* prompt) { _command_prompt_string = prompt; }
 const char* get_command_prompt() { return _command_prompt_string; }
 void set_prompt_lineno_mode(int val) { _prompt_lineno_mode = val; }
 int get_prompt_lineno_mode() { return _prompt_lineno_mode; }
+void set_command_prompt_any_out(int val) { _command_prompt_any_out = val; }
+int get_command_prompt_any_out() { return _command_prompt_any_out; }
 
 const char* get_command_prompt_with_lineno(int linenum) {
   static char buf[64];

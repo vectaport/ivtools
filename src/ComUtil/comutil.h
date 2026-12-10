@@ -194,6 +194,13 @@ int get_prompt_lineno_mode();
 const char* get_command_prompt_with_lineno(int linenum);
 // get_command_prompt(), with ":<linenum>" spliced in before the closing
 // ')' when the lineno mode is on; unchanged otherwise.
+void set_command_prompt_any_out(int val);
+int get_command_prompt_any_out();
+// The command prompt goes to stdout only, so an interactive terminal gets a
+// prompt per statement while a command socket gets none.  Setting this writes
+// it through whatever outfunc is installed, which gives a socket client the
+// same end-of-statement signal the terminal has.  The continuation prompt is
+// not gated this way: it already reaches every outfunc.
 
 /* stdin echo control (from ttyecho.c) -- see that file's header comment.
    tty_echo_off() no-ops unless stdin is a real tty; safe to call

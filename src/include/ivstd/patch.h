@@ -18,6 +18,6 @@
    the change lands, which is what makes a PATCH_KEY later resolve back
    to the commit it named. A PR that only bumps this value needs no
    separate tagging step and no tag-push commit. */
-#define PATCH_KEY "6a1d93c4"
+#define PATCH_KEY "74166c2f"
 
 #endif /* _patch_h */
