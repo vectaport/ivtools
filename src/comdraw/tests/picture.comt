@@ -1,0 +1,188 @@
+// src/comdraw/tests/picture.comt -- picture(), the command a group exports as
+//
+// A leaf graphic's exported text is the command that rebuilds it.  picture()
+// is the same thing for a group: each child's own command, then the group's
+// graphic state and attributes.  Its children are evaluated with paste mode
+// held off, so they land in the group and nowhere else, and the finished group
+// is pasted as one undoable step.
+//
+// coverage: 18 tests of picture(), its round trip through export(), and the
+// leaf text that round trip depends on
+// funcs: picture export run group ungroup undo redo pastemode paste parent
+//        size at rect line ellipse multiline openspline polygon closedspline
+//        text raster annoedit_test
+// missing: a child graphic with no create command (stencil, textfile)
+// issue: #749
+
+ok=true
+each(delete($$select(:all)))
+
+// rt(g) -- does g's exported text rebuild a group that exports identically?
+rt=func(g=arg(0);
+  s1=export(g :string :percomp);
+  s2=export(run(s1 :str) :string :percomp);
+  same=eq(s1 s2);
+  if(!same :then (print("   s1=%s\n" s1); print("   s2=%s\n" s2)));
+  same
+  :posteval)
+
+// graphics earlier scripts left behind are still in the frame, so every count
+// here is of graphics added.
+
+// --- test 1: two children and an attribute, and only the group on the canvas ---
+f1=size(frame())
+// comlint:allow -- attribute names, carried through to the component verbatim
+g=picture(rect(0,0,5,5 :hp 3) rect(10,10,20,20) :team 9)
+ok=ok&&(size(g)==2)&&(g.team==9)&&(at(g 0).hp==3)&&(size(frame())==f1+1)
+print("1 g=picture(rect(0,0,5,5 :hp 3) rect(10,10,20,20) :team 9); size(g) g.team at(g 0).hp, graphics added (expect 2 9 3 1): %v %v %v %v\n" size(g) g.team at(g 0).hp size(frame())-f1)
+
+// --- test 2: one undo takes the whole group away, one redo brings it back ---
+undo()
+n2a=size(frame())
+redo()
+ok=ok&&(n2a==f1)&&(size(frame())==f1+1)&&(size(g)==2)&&(g.team==9)
+print("2 undo() then redo(); graphics added after each, size(g) g.team (expect 0 1 2 9): %v %v %v %v\n" n2a-f1 size(frame())-f1 size(g) g.team)
+
+// --- test 3: the exported text rebuilds the group ---
+r3=rt(g)
+ok=ok&&r3&&(size(frame())==f1+2)
+print("3 export(run(export(g :string :percomp) :str) :string :percomp) matches, graphics added (expect true 2): %v %v\n" r3 size(frame())-f1)
+
+// --- test 4: so does the text of a group made by group() ---
+// comlint:allow -- attribute names, carried through to the component verbatim
+a=rect(0,0,50,50 :hp 1)
+// comlint:allow -- attribute names, carried through to the component verbatim
+b=ellipse(60,60,20,10 :hp 2)
+select(a b)
+h=group()
+setattr(h :team 4)
+r4=rt(h)
+ok=ok&&r4
+print("4 select(a b);h=group();setattr(h :team 4); round trip (expect true): %v\n" r4)
+
+// --- test 5: groups nest, each level keeping its own attributes ---
+// comlint:allow -- attribute names, carried through to the component verbatim
+g5=picture(rect(0,0,5,5) picture(ellipse(5,5,9,9) picture(line(0,0,9,9) :d 3) :d 2) :d 1)
+d5=g5.d,at(g5 1).d,at(at(g5 1) 1).d
+f5=size(frame())
+r5=rt(g5)
+ok=ok&&(d5==(1,2,3))&&(size(g5)==2)&&r5&&(size(frame())==f5+1)
+print("5 nested picture(); .d by level, round trip, graphics added by it (expect {1,2,3} true 1): %v %v %v\n" d5 r5 size(frame())-f5)
+
+// --- test 6: graphic state and transform set on the group itself ---
+select(g5); colors(`Red `White); brush(65535,3); move(30 40); rotate(30)
+s6=export(g5 :string :percomp)
+r6=rt(g5)
+ok=ok&&r6&&(index(s6 ":brush 65535,3" :substr)!=nil)
+print("6 colors() brush() move() rotate() on a group; round trip (expect true): %v\n" r6)
+brush(65535,0); colors(`Black `White)
+
+// --- test 7: one color on the group, the other left to the children ---
+// comlint:allow -- the graphic-state keywords every create command reads back, and attribute names
+g7=picture(rect(0,0,5,5 :nonepat) :fgcolor "Red",1,0,0)
+s7=export(g7 :string :percomp)
+tail7=substr(s7 "nonepat" :after)
+r7=rt(g7)
+ok=ok&&(index(tail7 ":fgcolor \"Red\"" :substr)!=nil)&&(index(tail7 ":bgcolor" :substr)==nil)&&r7
+print("7 picture(rect(0,0,5,5 :nonepat) :fgcolor \"Red\",1,0,0); round trip (expect true): %v, group text:%s\n" r7 tail7)
+
+// --- test 8: attribute order and value types survive ---
+// comlint:allow -- attribute names, carried through to the component verbatim
+g8=picture(rect(0,0,5,5) :z "a b" :y 1,2,3 :x 1.5 :w)
+r8=rt(g8)
+s8=print("%v" attrlist(g8) :str)
+ok=ok&&r8&&(s8=="(:z \"a b\" :y {1,2,3} :x 1.500000 :w true)")
+print("8 picture(rect(0,0,5,5) :z \"a b\" :y 1,2,3 :x 1.5 :w); round trip, attrlist (expect true, in that order): %v %s\n" r8 s8)
+
+// --- test 9: every leaf inside a group, read back in a panned and zoomed
+// viewer -- anything the text leaves unsaid would be taken from that viewer ---
+// comlint:allow -- the graphic-state keywords every create command reads back, and attribute names
+g9=picture(rect(0,0,5,5 :transform 1,0,0,1,0,0) line(0,0,9,9 :tail) ellipse(5,5,9,9)
+  multiline(0,0,20,20,40,0 :head) openspline(0,60,20,80,40,60 :tail :arrowscale 2.0)
+  polygon(1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,0)
+  closedspline(60,60,80,80,100,60) text(0,0 "two\nlines") raster(0,0,4,4))
+s9=export(g9 :string :percomp)
+pan(50 70); zoomin()
+w9=run(s9 :str)
+t9=export(w9 :string :percomp)
+zoomout(); pan(-50 -70)
+r9=eq(s9 t9)
+ok=ok&&(size(w9)==9)&&r9
+print("9 all nine leaves in a picture(), run under pan(50 70);zoomin(); size, text matches (expect 9 true): %v %v\n" size(w9) r9)
+if(!r9 :then (print("   s9=%s\n" s9); print("   t9=%s\n" t9)))
+
+// --- test 10: annotations, on the group and on a child, stay annotations ---
+g10=picture(rect(0,0,5,5) rect(7,7,9,9))
+annoedit_test(g10 "group note\nsecond line")
+annoedit_test(at(g10 0) "child note")
+w10=run(export(g10 :string :percomp) :str)
+a10=annoedit_test(w10); b10=annoedit_test(at(w10 0))
+ok=ok&&eq(a10 "group note\nsecond line")&&eq(b10 "child note")&&(w10.annotation==nil)
+print("10 annoedit_test() of a rebuilt group and child, w10.annotation (expect both notes, nil): %v %v %v\n" a10 b10 w10.annotation)
+
+// --- test 11: the spelling DrawServ puts on the wire, rectangle() for rect() ---
+// comlint:allow -- the graphic-state keywords every create command reads back, and attribute names
+g11=picture(
+    rectangle(0,0,5,5 :fillbg 1 :brush 65535,0 :fgcolor "Black",0,0,0 :bgcolor "White",1,1,1 :nonepat :transform 1,0,0,1,89,163 :hp 3)
+    rectangle(10,10,20,20 :fillbg 1 :brush 65535,0 :fgcolor "Black",0,0,0 :bgcolor "White",1,1,1 :nonepat :transform 1,0,0,1,89,163)
+     :transform 1,0,0,1,7,8 :team 9)
+ok=ok&&(size(g11)==2)&&(at(g11 0).hp==3)&&(g11.team==9)&&(g11.transform==nil)
+print("11 picture(rectangle(...) rectangle(...) :transform 1,0,0,1,7,8 :team 9); size hp team .transform (expect 2 3 9 nil): %v %v %v %v\n" size(g11) at(g11 0).hp g11.team g11.transform)
+
+// --- test 12: under pastemode(1) the group is returned unpasted, and paste()
+// then takes it ---
+f12=size(frame())
+pastemode(1)
+a=rect(0,0,7,7); b=rect(9,9,12,12)
+g12=picture(a b)
+p12=parent(g12); pm12=pastemode(:get)
+pastemode(0)
+n12=size(frame())
+paste(g12)
+ok=ok&&(p12==nil)&&(pm12==1)&&(n12==f12)&&(size(frame())==f12+1)&&(size(g12)==2)
+print("12 pastemode(1);g12=picture(a b); parent(g12) pastemode(:get), graphics added before and after paste(g12) (expect nil 1 0 1): %v %v %v %v\n" p12 pm12 n12-f12 size(frame())-f12)
+
+// --- tests 13-15: whole or nothing.  A child that is already in the document,
+// is not a graphic, or is given twice makes no group and moves nothing ---
+f13=size(frame())
+c=rect(0,0,3,3)
+g13=picture(rect(5,5,8,8) c)
+ok=ok&&(g13==nil)&&(size(frame())==f13+1)&&(parent(c)!=nil)&&(pastemode(:get)==0)
+print("13 c=rect(0,0,3,3);picture(rect(5,5,8,8) c) (expect nil, pastemode 0): %v %v\n" g13 pastemode(:get))
+
+g14=picture(rect(5,5,8,8) nil)
+ok=ok&&(g14==nil)&&(size(frame())==f13+1)
+print("14 picture(rect(5,5,8,8) nil) (expect nil): %v\n" g14)
+
+pastemode(1)
+d=rect(0,0,3,3)
+pastemode(0)
+g15=picture(d d)
+ok=ok&&(g15==nil)&&(parent(d)==nil)
+print("15 picture(d d), parent(d) (expect nil nil): %v %v\n" g15 parent(d))
+
+// --- test 16: no children makes an empty group, which is what a group whose
+// children are all readonly exports as ---
+// comlint:allow -- attribute names, carried through to the component verbatim
+g16=picture(:team 2)
+r16=rt(g16)
+ok=ok&&(size(g16)==0)&&(g16.team==2)&&r16
+print("16 g16=picture(:team 2); size(g16) g16.team round trip (expect 0 2 true): %v %v %v\n" size(g16) g16.team r16)
+
+// --- test 17: arguments see the variables of the func they are written in ---
+// comlint:allow -- attribute names, carried through to the component verbatim
+mk=func(picture(rect(0,0,arg(0),9) rect(1,1,arg(0),5 :k arg(0)) :w arg(0)))
+g17=mk(33)
+ok=ok&&(size(g17)==2)&&(g17.w==33)&&(at(g17 1).k==33)
+print("17 mk=func(picture(rect(0,0,arg(0),9) rect(1,1,arg(0),5 :k arg(0)) :w arg(0)));g17=mk(33); .w .k (expect 33 33): %v %v\n" g17.w at(g17 1).k)
+
+// --- test 18: ungroup() dissolves it like any group ---
+f18=size(frame())
+ungroup(g17)
+ok=ok&&(size(frame())==f18+1)
+print("18 ungroup(g17); graphics added, two members for one group (expect 1): %v\n" size(frame())-f18)
+
+each(delete($$select(:all)))
+
+print("picture: %v\n" ok)
+ok

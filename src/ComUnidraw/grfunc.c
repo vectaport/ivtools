@@ -125,6 +125,18 @@ static void remove_key(AttributeList* al, int symid) {
     if (a) al->Remove(a);
 }
 
+/* the text ParamList::output_text() wrote as one string per line, from the
+   element at i to the end of the list */
+static std::string join_lines(AttributeValueList* avl, Iterator i) {
+    std::string text, scratch;
+    for (boolean first = true; !avl->Done(i); avl->Next(i), first = false) {
+	ComValue linev(*avl->GetAttrVal(i));
+	if (!first) text += "\n";
+	if (linev.is_string()) text += linev.cstr(scratch);
+    }
+    return text;
+}
+
 /* build a PSColor from a [name,r,g,b] keyword array; FindColor resolves by name
    first (catalog, then X11 -- which parses "#RRGGBB"), falling back to the rgb
    intensities (0..1, scaled to 0..0xffff as FindColor expects) */
@@ -227,7 +239,8 @@ void CreateGraphicFunc::set_graphic_gs(AttributeList* al, Graphic* gr) {
 	PSColor* bg_resolved = bgv ? color_from_attrval(catalog, bgv) : nil;
 	PSColor* fg = fg_resolved ? fg_resolved : gr->GetFgColor();
 	PSColor* bg = bg_resolved ? bg_resolved : gr->GetBgColor();
-	if (fg && bg) gr->SetColors(fg, bg);
+	/* a group may carry one color and leave the other to its children */
+	if (fg || bg) gr->SetColors(fg, bg);
 	remove_key(al, fgcolor_sym);
 	remove_key(al, bgcolor_sym);
     }
@@ -271,6 +284,47 @@ void CreateGraphicFunc::set_graphic_gs(AttributeList* al, Graphic* gr) {
 	    fprintf(stderr, "invalid :pattern list size %d\n", n);
 	}
 	remove_key(al, pattern_sym);
+    }
+}
+
+void CreateGraphicFunc::set_comp_attrs(AttributeList* al, OverlayComp* comp) {
+    static int annotation_sym = symbol_add("annotation");
+    AttributeValue* v = al->find(annotation_sym);
+    if (v) {
+	/* OverlayScript::Annotation writes one string per line of text */
+	if (v->is_array()) {
+	    AttributeValueList* avl = v->array_val();
+	    Iterator it;
+	    avl->First(it);
+	    comp->SetAnnotation(join_lines(avl, it).c_str());
+	    remove_key(al, annotation_sym);
+	} else if (v->is_string()) {
+	    ComValue linev(*v);
+	    std::string scratch;
+	    comp->SetAnnotation(linev.cstr(scratch));
+	    remove_key(al, annotation_sym);
+	}
+    }
+    comp->SetAttributeList(al);
+}
+
+void CreateGraphicFunc::get_arrows
+(AttributeList* al, boolean& head, boolean& tail, float& arrow_scale) {
+    static int head_sym = symbol_add("head");
+    static int tail_sym = symbol_add("tail");
+    static int arrowscale_sym = symbol_add("arrowscale");
+    AttributeValue* v;
+    if ((v = al->find(head_sym))) {
+	head = v->int_val();
+	remove_key(al, head_sym);
+    }
+    if ((v = al->find(tail_sym))) {
+	tail = v->int_val();
+	remove_key(al, tail_sym);
+    }
+    if ((v = al->find(arrowscale_sym))) {
+	arrow_scale = v->float_val();
+	remove_key(al, arrowscale_sym);
     }
 }
 
@@ -329,7 +383,7 @@ void CreateRectFunc::execute() {
 	   stripped from al so they round-trip via the graphic. */
 	set_graphic_gs(al, rect);
 	RectOvComp* comp = new RectOvComp(rect);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("RectComp"));
@@ -382,8 +436,11 @@ void CreateLineFunc::execute() {
         Transformer* rel = get_transformer(al);
 
 	ArrowVar* aVar = (ArrowVar*) _ed->GetState("ArrowVar");
-	ArrowLine* line = new ArrowLine(coords[x0], coords[y0], coords[x1], coords[y1], aVar->Head(), aVar->Tail(), 
-					_ed->GetViewer()->GetMagnification(), stdgraphic);
+	boolean head = aVar->Head(), tail = aVar->Tail();
+	float arrow_scale = _ed->GetViewer()->GetMagnification();
+	get_arrows(al, head, tail, arrow_scale);
+	ArrowLine* line = new ArrowLine(coords[x0], coords[y0], coords[x1], coords[y1], head, tail,
+					arrow_scale, stdgraphic);
 
 	if (brVar != nil) line->SetBrush(brVar->GetBrush());
 
@@ -395,7 +452,7 @@ void CreateLineFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, line);
 	ArrowLineOvComp* comp = new ArrowLineOvComp(line);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("ArrowLineComp"));
@@ -460,7 +517,7 @@ void CreateEllipseFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, ellipse);
 	EllipseOvComp* comp = new EllipseOvComp(ellipse);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval( new OverlayViewRef(comp), symbol_add("EllipseComp"));
@@ -486,7 +543,16 @@ void CreateTextFunc::execute() {
     int args[n];
     ComValue& vect = stack_arg(0);
     ComValue& txtv = stack_arg(1);
-    if (!vect.is_type(ComValue::ArrayType) || vect.array_len() != n) {
+
+    /* two shapes arrive here: text(x0,y0 "str") as typed, or the serialized
+       form text(lineheight,"str"[,"str"...]), one string per line of text;
+       told apart by whether text was supplied. */
+    /* the serialized form's argument 1 is never string-like; nargs() does
+       not distinguish the two forms, reporting 2 either way. */
+    boolean serialized_form = !txtv.is_string();
+
+    if (!vect.is_type(ComValue::ArrayType) ||
+	(serialized_form ? vect.array_len() < n : vect.array_len() != n)) {
         reset_stack();
 	push_stack(ComValue::nullval());
 	return;
@@ -495,21 +561,16 @@ void CreateTextFunc::execute() {
     ALIterator i;
     AttributeValueList* avl = vect.array_val();
 
-    /* two shapes arrive here: text(x0,y0 "str") as typed, or the serialized
-       form text(lineheight,"str"); told apart by whether text was supplied. */
-    /* the serialized form's argument 1 is never string-like; nargs() does
-       not distinguish the two forms, reporting 2 either way. */
-    boolean serialized_form = !txtv.is_string();
-
     const char* txt = nil;
+    std::string lines;
     args[x0] = args[y0] = 0;
 
     if (serialized_form) {
 	avl->First(i);
 	if (!avl->Done(i)) avl->Next(i);      /* step over the line height */
-	if (!avl->Done(i)) {
-	    AttributeValue* sv = avl->GetAttrVal(i);
-	    txt = sv->is_string() ? symbol_pntr(sv->symbol_val()) : nil;
+	if (!avl->Done(i) && avl->GetAttrVal(i)->is_string()) {
+	    lines = join_lines(avl, i);
+	    txt = lines.c_str();
 	}
 
     } else {
@@ -567,7 +628,7 @@ void CreateTextFunc::execute() {
 	}
 
 	TextOvComp* comp = new TextOvComp(text);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("TextComp"));
@@ -620,16 +681,11 @@ void CreateMultiLineFunc::execute() {
         Transformer* rel = get_transformer(al);
 
 	ArrowVar* aVar = (ArrowVar*) _ed->GetState("ArrowVar");
-	static int head_sym = symbol_add("head");
-	static int tail_sym = symbol_add("tail");
-	AttributeValue* headv = al->find(head_sym);
-	AttributeValue* tailv = al->find(tail_sym);
-	boolean head = headv ? headv->int_val() : aVar->Head();
-	boolean tail = tailv ? tailv->int_val() : aVar->Tail();
-	if (headv) remove_key(al, head_sym);
-	if (tailv) remove_key(al, tail_sym);
+	boolean head = aVar->Head(), tail = aVar->Tail();
+	float arrow_scale = _ed->GetViewer()->GetMagnification();
+	get_arrows(al, head, tail, arrow_scale);
 	ArrowMultiLine* multiline = new ArrowMultiLine(&x[0], &y[0], npts, head, tail,
-					_ed->GetViewer()->GetMagnification(), stdgraphic);
+					arrow_scale, stdgraphic);
 
 	if (brVar != nil) multiline->SetBrush(brVar->GetBrush());
 	if (patVar != nil) multiline->SetPattern(patVar->GetPattern());
@@ -642,7 +698,7 @@ void CreateMultiLineFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, multiline);
 	ArrowMultiLineOvComp* comp = new ArrowMultiLineOvComp(multiline);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("ArrowMultiLineComp"));
@@ -695,8 +751,11 @@ void CreateOpenSplineFunc::execute() {
         Transformer* rel = get_transformer(al);
 
 	ArrowVar* aVar = (ArrowVar*) _ed->GetState("ArrowVar");
-	ArrowOpenBSpline* openspline = new ArrowOpenBSpline(&x[0], &y[0], npts, aVar->Head(), aVar->Tail(),
-					_ed->GetViewer()->GetMagnification(), stdgraphic);
+	boolean head = aVar->Head(), tail = aVar->Tail();
+	float arrow_scale = _ed->GetViewer()->GetMagnification();
+	get_arrows(al, head, tail, arrow_scale);
+	ArrowOpenBSpline* openspline = new ArrowOpenBSpline(&x[0], &y[0], npts, head, tail,
+					arrow_scale, stdgraphic);
 
 	if (brVar != nil) openspline->SetBrush(brVar->GetBrush());
 	if (patVar != nil) openspline->SetPattern(patVar->GetPattern());
@@ -709,7 +768,7 @@ void CreateOpenSplineFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, openspline);
 	ArrowSplineOvComp* comp = new ArrowSplineOvComp(openspline);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("ArrowSplineComp"));
@@ -774,7 +833,7 @@ void CreatePolygonFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, polygon);
 	PolygonOvComp* comp = new PolygonOvComp(polygon);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("PolygonComp"));
@@ -840,7 +899,7 @@ void CreateClosedSplineFunc::execute() {
 	Unref(rel);
 	set_graphic_gs(al, closedspline);
 	ClosedSplineOvComp* comp = new ClosedSplineOvComp(closedspline);
-	comp->SetAttributeList(al);
+	set_comp_attrs(al, comp);
 	if (PasteModeFunc::paste_mode()==0)
 	  cmd = new PasteCmd(_ed, new Clipboard(comp));
 	ComValue compval(new OverlayViewRef(comp), symbol_add("ClosedSplineComp"));
@@ -942,7 +1001,7 @@ void CreateRasterFunc::execute() {
       set_graphic_gs(al, rasterrect);
       
       RasterOvComp* comp = new RasterOvComp(rasterrect);
-      comp->SetAttributeList(al);
+      set_comp_attrs(al, comp);
       if (PasteModeFunc::paste_mode()==0)
 	cmd = new PasteCmd(_ed, new Clipboard(comp));
       ComValue compval(new OverlayViewRef(comp), symbol_add("RasterComp"));
@@ -1044,7 +1103,7 @@ RasterOvComp* CreateRasterFunc::create_from_rgb(
     remove_key(al, symbol_add("rgb"));
 
     RasterOvComp* comp = new RasterOvComp(rasterrect);
-    comp->SetAttributeList(al);
+    set_comp_attrs(al, comp);
     return comp;
 }
 
@@ -2419,3 +2478,70 @@ void FlipVerticalFunc::execute() {
     execute_log(cmd);
 }
 
+/*****************************************************************************/
+
+CreatePictureFunc::CreatePictureFunc(ComTerp* comterp, Editor* ed) : CreateGraphicFunc(comterp, ed) {
+}
+
+void CreatePictureFunc::execute() {
+    /* children build unpasted, so only the finished group reaches the
+       document, as one command */
+    int paste_mode = PasteModeFunc::paste_mode();
+    PasteModeFunc::paste_mode(1);
+    int nkids = nargsfixed();
+    ComValue** kidvals = nkids ? stack_arg_post_eval_nargsfixed() : nil;
+    AttributeList* al = stack_keys_post_eval();
+    PasteModeFunc::paste_mode(paste_mode);
+    Resource::ref(al);
+    reset_stack();
+
+    /* whole or nothing: every child is checked before any is adopted */
+    std::vector<OverlayComp*> kids;
+    boolean ok = true;
+    for (int i=0; i<nkids && ok; i++) {
+	ComponentView* view = kidvals[i]->object_compview() ?
+	    (ComponentView*)kidvals[i]->obj_val() : nil;
+	OverlayComp* kid = view ? (OverlayComp*)view->GetSubject() : nil;
+	if (!kid) {
+	    fprintf(stderr, "picture: argument %d is not a graphic, no group made\n", i);
+	    ok = false;
+	} else if (kid->GetParent()) {
+	    fprintf(stderr, "picture: argument %d already has a parent, no group made\n", i);
+	    ok = false;
+	} else {
+	    for (size_t j=0; j<kids.size(); j++)
+		if (kids[j]==kid) ok = false;
+	    if (!ok)
+		fprintf(stderr, "picture: argument %d is a repeated graphic, no group made\n", i);
+	    kids.push_back(kid);
+	}
+    }
+
+    if (ok) {
+	OverlaysComp* comp = new OverlaysComp();
+	for (size_t j=0; j<kids.size(); j++)
+	    comp->Append(kids[j]);
+
+	/* the children are already placed, so unlike the leaf commands a
+	   group takes no viewer-relative transformer by default */
+	if (al->find(symbol_add("transform"))) {
+	    Transformer* rel = get_transformer(al);
+	    comp->GetGraphic()->SetTransformer(rel);
+	    Unref(rel);
+	}
+	set_graphic_gs(al, comp->GetGraphic());
+	set_comp_attrs(al, comp);
+
+	PasteCmd* cmd = nil;
+	if (PasteModeFunc::paste_mode()==0)
+	    cmd = new PasteCmd(_ed, new Clipboard(comp));
+	ComValue compval(new OverlayViewRef(comp), OverlaysComp::class_symid());
+	push_stack(compval);
+	execute_log(cmd);
+    } else
+	push_stack(ComValue::nullval());
+
+    for (int i=0; i<nkids; i++) delete kidvals[i];
+    delete [] kidvals;
+    Unref(al);
+}

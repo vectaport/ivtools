@@ -88,6 +88,8 @@ graphical object assigned to an interpreter variable.
 
 .SH GROUP/UNGROUP COMMANDS
 
+ compview=picture([compview ...] :transform a00,a01,a10,a11,a20,a21)
+   -- create a group graphic from unparented graphics, the form a group exports as
  newgrp=group() -- group the current selection into a single group graphic
  ungroup([compview]) -- ungroup the selected group (or given group) into its members
  newgrp=growgroup(groupview compview)

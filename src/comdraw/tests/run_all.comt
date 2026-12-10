@@ -151,5 +151,9 @@ if(run("./hidden.comt")
   :then print("pass: hidden\n")
   :else print("FAIL: hidden\n");topok=false)
 
+if(run("./picture.comt")
+  :then print("pass: picture\n")
+  :else print("FAIL: picture\n");topok=false)
+
 print("\nrun_all: %v\n" topok)
 topok

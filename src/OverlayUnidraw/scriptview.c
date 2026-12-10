@@ -321,7 +321,12 @@ void OverlayScript::Transformation (ostream& out) {
 	out << no_neg_zero(a00) << " " << no_neg_zero(a01) << " " << no_neg_zero(a10) << " ";
 	out << no_neg_zero(a11) << " " << no_neg_zero(a20) << " " << no_neg_zero(a21) << ")\"";
       }
-    }
+
+    /* a leaf's create command places it relative to the viewer when given no
+       :transform, so a script meant to be evaluated spells out identity;
+       picture() has no such default. */
+    } else if (!ptlist_parens() && !svg_format() && !IsA(OVERLAYS_SCRIPT))
+      out << " :transform 1,0,0,1,0,0";
 }
 
 void OverlayScript::Annotation (ostream& out) {
