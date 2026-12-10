@@ -10,8 +10,8 @@
 // funcs: import() export() children() at() brush() colors() pattern() font() rect()
 
 ok=true
-srand(int(time(:raw)))
-gspath="/tmp/ivtools-importgs-"+string(int(rand(0,999999)))+".drs"
+tmpdir=*$$open("mktemp -d | tr -d \"\n\"" :pipe)
+gspath=tmpdir+"/importgs.drs"
 
 // --- test 1: every shape with no graphic state, and shapes inheriting a brush
 //             or a font from the picture around them, import and draw ---
@@ -28,7 +28,7 @@ survived=index(out1 "SURVIVED:12" :substr)!=nil
 ok=ok&&survived
 print("1 size(children(import(path))) of 12 stateless shapes (expect SURVIVED:12): %v\n%s\n\n" survived out1)
 
-if(!survived :then print("importgs: false\n");return(false))
+if(!survived :then shell("rm -r \""+tmpdir+"\"");print("importgs: false\n");return(false))
 
 // --- test 2: the state filled in is the editor's current state, the same as
 //             rect() gives a new graphic ---
@@ -44,7 +44,7 @@ font(5)
 newfont=font()
 tf=open(gspath "w")
 print("drawtool(\nrectangle(0,0,50,50),\nrectangle(0,0,50,50 :brush 65535,7 :nonepat),\n" :file tf)
-print("picture(\nrectangle(0,0,50,50)\n :brush 65535,3),\ntext(14,\"hello\" :transform 1,0,0,1,100,200),\n" :file tf)
+print("picture(\nrectangle(0,0,50,50)\n :brush 65535,3),\ntext(30,\"hello\" :transform 1,0,0,1,100,200),\n" :file tf)
 print("text(14,\"hello\" :font \"%s\",\"Helvetica\",12)\n)\n" savefont :file tf)
 close(tf)
 kids=children(import(gspath))
@@ -72,18 +72,29 @@ print("4 picture(rectangle(0,0,50,50) :brush 65535,3) (expect no :brush on the c
 got=export(at(kids 3) :string :percomp)
 ok=ok&&(newfont!=nil)&&(newfont!=savefont)
 ok=ok&&(index(got ":font \""+newfont+"\"" :substr)!=nil)&&(index(got ":transform 1,0,0,1,100,200" :substr)!=nil)
-print("5 font(5); text(14,\"hello\" :transform 1,0,0,1,100,200) (expect :font %s, same :transform):\n  %s\n\n" newfont got)
+print("5 font(5); text(30,\"hello\" :transform 1,0,0,1,100,200) (expect :font %s, same :transform):\n  %s\n\n" newfont got)
 
-// --- test 6: a font the file does supply is kept ---
+// --- test 6: a font the file does supply is kept, and so is the position ---
 got=export(at(kids 4) :string :percomp)
-ok=ok&&(index(got ":font \""+savefont+"\"" :substr)!=nil)
-print("6 font(5); text(14,\"hello\" :font ...) (expect :font %s):\n  %s\n\n" savefont got)
+ok=ok&&(index(got ":font \""+savefont+"\"" :substr)!=nil)&&(index(got ":transform" :substr)==nil)
+print("6 font(5); text(14,\"hello\" :font ...) (expect :font %s, no :transform):\n  %s\n\n" savefont got)
+
+// --- test 7: text saved after being given a font is in the same place when
+//             read back, the font's line height differing from the text's ---
+got=export(at(kids 3) :string :percomp)
+tf=open(gspath "w")
+print("drawtool(\n%s\n)\n" got :file tf)
+close(tf)
+again=export(at(children(import(gspath)) 0) :string :percomp)
+ok=ok&&eq(again got)
+print("7 export(at(children(import(path)) 0)) of test 5's export (expect the same):\n  %s\n\n" again)
 
 each(delete($$select(:all)))
 brush(savebr)
 pattern(savepat)
 colors(at(savecol 0) at(savecol 1))
 font(savefont)
+shell("rm -r \""+tmpdir+"\"")
 
 print("importgs: %v\n" ok)
 ok

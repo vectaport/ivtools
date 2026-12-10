@@ -10,8 +10,8 @@
 // funcs: export() select() at() size() update()
 
 ok=true
-srand(int(time(:raw)))
-docpath="/tmp/ivtools-opengs-"+string(int(rand(0,999999)))+".drs"
+tmpdir=*$$open("mktemp -d | tr -d \"\n\"" :pipe)
+docpath=tmpdir+"/opengs.drs"
 
 // --- test 1: every shape with no graphic state, and shapes inheriting a brush
 //             or a font from the picture around them, open and draw ---
@@ -38,5 +38,6 @@ ok=ok&&(index(out2 ":fgcolor" :substr)!=nil)&&(index(out2 ":bgcolor" :substr)!=n
 ok=ok&&(index(out2 ":nonepat" :substr)!=nil||index(out2 ":graypat" :substr)!=nil||index(out2 ":pattern" :substr)!=nil)
 print("2 export() of an opened rectangle(0,0,50,50 :brush 65535,7) (expect brush kept, colors and pattern added): %v\n%s\n\n" ok out2)
 
+shell("rm -r \""+tmpdir+"\"")
 print("opengs: %v\n" ok)
 ok

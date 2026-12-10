@@ -1115,7 +1115,9 @@ void OvImportCmd::Execute () {
 	((OverlayEditor*)GetEditor())->DoAutoNewFrame();
 	if (comp_->IsA(GRAPHIC_COMP)) {
 
-	    ((OverlayEditor*)GetEditor())->DefaultGS((GraphicComp*)comp_);
+	    /* PostDialog() has already done this */
+	    if (!from_dialog)
+	        ((OverlayEditor*)GetEditor())->DefaultGS((GraphicComp*)comp_);
 
 	    if (comp_->IsA(OVRASTER_COMP))
   	        ((RasterOvComp*)comp_)->SetPathName(path_);
@@ -1241,6 +1243,9 @@ GraphicComp* OvImportCmd::PostDialog () {
     }
     if (!again)
 	ed->GetWindow()->cursor(arrow);
+
+    /* here for the sake of subclasses that paste in an Execute() of their own */
+    if (comp != nil) ((OverlayEditor*)ed)->DefaultGS(comp);
     return comp;
 }
 
