@@ -3469,7 +3469,7 @@ the first place.
 
 **`date(YEAR:MON[:day])`** is the simple case — always a calendar
 date, 2 or 3 fields, with no duration reading to disambiguate against:
-a year (any integer), a month (a bare name like `Sep`, or `1..12`),
+a year (`0..65535`), a month (a bare name like `Sep`, or `1..12`),
 and an optional day (`1..31`, checked against that month/year's real
 length):
 
@@ -3486,14 +3486,24 @@ like a plausible year (`1677..2262`):
 |---|---|---|
 | 2 | `YEAR:MON` | `min:sec` |
 | 3 | `YEAR:MON:day` | `hr:min:sec` (hour unbounded) |
-| 4 | `YEAR:MON:day:hr` (hour `1..24`, `24`→midnight) | `days:hr:min:sec` |
+| 4 | `YEAR:MON:day:hr` | `days:hr:min:sec` |
 | 5 | `YEAR:MON:day:hr:min` (local time) | `yrs:days:hr:min:sec` |
 | 7–10 | `y:Mon:d:h:m:s[:ms:us:ns]:TZ` — always an instant | — |
 
-The 7–10-field form is the exact inverse of how a `TimeObj` prints:
-year, month, day, hour, minute, second, zero to three fractional-
-second groups (ms, then us, then ns), then a mandatory trailing
-signed `±HHMM` timezone offset.
+Every instant form with an hour field (4, 5, and 7–10 fields) takes
+`1..24`, not `0..23`: `24` means midnight, the same 1-based convention
+month and day already use, so `time(2026:Sep:21:0:30)` is itself
+invalid — midnight there is `24:30`, not `0:30`.
+
+The 7–10-field form matches how a *dated* instant prints: year, month,
+day, hour, minute, second, zero to three fractional-second groups (ms,
+then us, then ns), then a mandatory trailing signed `±HHMM` timezone
+offset. An instant that lands on January 1, 1970 is the one exception
+— `printOn()` treats that date as the dateless sentinel (see `TimeObj`
+above) and prints the bare `hr:min:sec` with no date or offset at all,
+so reading that text back builds a duration, not the original instant:
+`time(1970:Jan:1:12:0:0:0)` prints as `12:0:0`, and `time(12:0:0)` is a
+duration (`:delta` true), not a round trip of the instant that printed it.
 
 ```
 t=time(1:8:30)     // 3-field duration: hr:min:sec
