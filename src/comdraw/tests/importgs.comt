@@ -49,6 +49,7 @@ print("text(14,\"hello\" :font \"%s\",\"Helvetica\",12)\n)\n" savefont :file tf)
 close(tf)
 kids=children(import(gspath))
 pastemode(1)
+// comlint:allow -- :transform is graphic state every create command reads back
 want=export(rect(0,0,50,50 :transform 1,0,0,1,0,0) :string :percomp)
 pastemode(0)
 got=export(at(kids 0) :string :percomp)
