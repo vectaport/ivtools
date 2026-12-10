@@ -6,7 +6,7 @@
 // held off, so they land in the group and nowhere else, and the finished group
 // is pasted as one undoable step.
 //
-// coverage: 18 tests of picture(), its round trip through export(), and the
+// coverage: 21 tests of picture(), its round trip through export(), and the
 // leaf text that round trip depends on
 // funcs: picture export run group ungroup undo redo pastemode paste parent
 //        size at rect line ellipse multiline openspline polygon closedspline
@@ -181,6 +181,26 @@ f18=size(frame())
 ungroup(g17)
 ok=ok&&(size(frame())==f18+1)
 print("18 ungroup(g17); graphics added, two members for one group (expect 1): %v\n" size(frame())-f18)
+
+// --- test 19: text keeps its own line height, not the default font's ---
+// comlint:allow -- the graphic-state keywords every create command reads back, and attribute names
+g19=picture(text(31,"two","lines" :transform 1,0,0,1,40,50) text(27,"one" :transform 1,0,0,1,0,0))
+s19=export(g19 :string :percomp)
+r19=rt(g19)
+ok=ok&&r19&&(index(s19 "text(31," :substr)!=nil)&&(index(s19 "text(27," :substr)!=nil)&&(index(s19 ":transform 1,0,0,1,40,50" :substr)!=nil)
+print("19 picture(text(31,\"two\",\"lines\" ...) text(27,\"one\" ...)); round trip (expect true): %v\n" r19)
+
+// --- tests 20-21: a refused call discards the graphics it built, but not one
+// a variable still holds, at any depth ---
+g20=picture((e=rect(0,0,3,3)) nil)
+w20=picture(e)
+ok=ok&&(g20==nil)&&(size(w20)==1)&&(parent(e)!=nil)
+print("20 picture((e=rect(0,0,3,3)) nil), then size(picture(e)) (expect nil 1): %v %v\n" g20 size(w20))
+
+g21=picture(rect(1,1,2,2) picture((e=rect(0,0,3,3)) rect(4,4,5,5)) nil)
+p21=parent(e)
+ok=ok&&(g21==nil)&&(size(p21)==2)
+print("21 picture(rect(1,1,2,2) picture((e=rect(0,0,3,3)) rect(4,4,5,5)) nil), then size(parent(e)) (expect nil 2): %v %v\n" g21 size(p21))
 
 each(delete($$select(:all)))
 

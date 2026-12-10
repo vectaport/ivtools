@@ -25,6 +25,7 @@
 
 #include <ComUnidraw/grfunc.h>
 #include <OverlayUnidraw/ovcmds.h>
+#include <algorithm>
 #include <vector>
 
 #include <ComTerp/comvalue.h>
@@ -52,6 +53,7 @@
 #include <Unidraw/editor.h>
 #include <Unidraw/selection.h>
 #include <Unidraw/statevars.h>
+#include <Unidraw/ulist.h>
 #include <Unidraw/unidraw.h>
 
 #include <Unidraw/Commands/brushcmd.h>
@@ -287,7 +289,11 @@ void CreateGraphicFunc::set_graphic_gs(AttributeList* al, Graphic* gr) {
     }
 }
 
+std::vector<OverlayComp*>* CreateGraphicFunc::_made = nil;
+
 void CreateGraphicFunc::set_comp_attrs(AttributeList* al, OverlayComp* comp) {
+    if (_made) _made->push_back(comp);
+
     static int annotation_sym = symbol_add("annotation");
     AttributeValue* v = al->find(annotation_sym);
     if (v) {
@@ -563,11 +569,16 @@ void CreateTextFunc::execute() {
 
     const char* txt = nil;
     std::string lines;
+    int line_height = 0;
     args[x0] = args[y0] = 0;
 
     if (serialized_form) {
 	avl->First(i);
-	if (!avl->Done(i)) avl->Next(i);      /* step over the line height */
+	if (!avl->Done(i)) {
+	    if (avl->GetAttrVal(i)->is_num())
+		line_height = avl->GetAttrVal(i)->int_val();
+	    avl->Next(i);
+	}
 	if (!avl->Done(i) && avl->GetAttrVal(i)->is_string()) {
 	    lines = join_lines(avl, i);
 	    txt = lines.c_str();
@@ -595,6 +606,7 @@ void CreateTextFunc::execute() {
         Transformer* rel = get_transformer(al);
 	
 	TextGraphic* text = new TextGraphic(txt, stdgraphic);
+	if (line_height > 0) text->SetLineHeight(line_height);
 
 	if (colVar != nil) {
 	    text->FillBg(!colVar->GetBgColor()->None());
@@ -2483,14 +2495,28 @@ void FlipVerticalFunc::execute() {
 CreatePictureFunc::CreatePictureFunc(ComTerp* comterp, Editor* ed) : CreateGraphicFunc(comterp, ed) {
 }
 
+/* true if any view, such as the one a variable holds, is attached to the
+   component or to anything inside it */
+static boolean comp_in_use(OverlayComp* comp) {
+    if (!comp->ViewList()->IsEmpty()) return true;
+    Iterator i;
+    for (comp->First(i); !comp->Done(i); comp->Next(i))
+	if (comp_in_use((OverlayComp*)comp->GetComp(i))) return true;
+    return false;
+}
+
 void CreatePictureFunc::execute() {
     /* children build unpasted, so only the finished group reaches the
        document, as one command */
     int paste_mode = PasteModeFunc::paste_mode();
     PasteModeFunc::paste_mode(1);
+    std::vector<OverlayComp*> made;
+    std::vector<OverlayComp*>* outer_made = _made;
+    _made = &made;
     int nkids = nargsfixed();
     ComValue** kidvals = nkids ? stack_arg_post_eval_nargsfixed() : nil;
     AttributeList* al = stack_keys_post_eval();
+    _made = outer_made;
     PasteModeFunc::paste_mode(paste_mode);
     Resource::ref(al);
     reset_stack();
@@ -2541,7 +2567,23 @@ void CreatePictureFunc::execute() {
     } else
 	push_stack(ComValue::nullval());
 
+    /* a refused call owns the arguments it built itself; one that came from
+       elsewhere may belong to the command history or a clipboard */
+    std::vector<OverlayComp*> orphans;
+    for (int i=0; i<nkids && !ok; i++) {
+	ComponentView* view = kidvals[i]->object_compview() ?
+	    (ComponentView*)kidvals[i]->obj_val() : nil;
+	OverlayComp* kid = view ? (OverlayComp*)view->GetSubject() : nil;
+	if (kid && !kid->GetParent() &&
+	    std::find(made.begin(), made.end(), kid)!=made.end() &&
+	    std::find(orphans.begin(), orphans.end(), kid)==orphans.end())
+	    orphans.push_back(kid);
+    }
+
     for (int i=0; i<nkids; i++) delete kidvals[i];
     delete [] kidvals;
     Unref(al);
+
+    for (size_t j=0; j<orphans.size(); j++)
+	if (!comp_in_use(orphans[j])) delete orphans[j];
 }

@@ -30,6 +30,9 @@
 
 #include <ComUnidraw/unifunc.h>
 
+#include <vector>
+
+class OverlayComp;
 class OverlaySelection;
 class Graphic;
 class RasterOvComp;
@@ -50,6 +53,9 @@ public:
     void get_arrows(AttributeList*, boolean& head, boolean& tail, float& arrow_scale);
     // take :head, :tail and :arrowscale off the list, leaving the value
     // passed in for any that is absent.
+protected:
+    static std::vector<OverlayComp*>* _made;
+    // when set, collects each component as its create command builds it.
 };
 
 //: rectangle drawing command for comdraw.
