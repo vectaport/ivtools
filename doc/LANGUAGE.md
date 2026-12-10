@@ -3457,36 +3457,76 @@ any other slice still windowed over those bytes.
 See `doc/SLICES.md` for the fuller design story — the aliasing model,
 the growth/append mechanics, and the gaps not yet closed.
 
-### `time()` and `TimeObj`
+### `date()`, `time()`, and `DateObj`/`TimeObj`
 
-`:` itself never recognizes a time literal — a three-element chain
-stays a plain list no matter what its numbers look like. `time()` is
-where `hr:min:sec` is read, the same way `@` is where `lo:hi(:cap)` is
-read: given a plain colon list, it checks minute and second fit a
-clock face (`0..59`; hour is left unbounded, so an elapsed duration
-past 24 hours still works) and returns a `TimeObj`:
+`:` itself never recognizes a date or time literal — a colon chain
+always stays a plain list, whatever its numbers look like. `date()`
+and `time()` are the only places a colon list gets read as one, the
+same way `@` is the only place `lo:hi(:cap)` is read as a slice: each
+vets a plain list into a `DateObj`/`TimeObj`, or warns and returns
+`nil` on a bad shape, rather than `:` refusing to build the list in
+the first place.
 
-```
-t=time(1:8:30)
-class(t)          // "TimeObj"
-t                  // 1:8:30 -- prints the same shape it was written in
-time(t :hr)        // 1
-time(t :min)       // 8
-time(t :sec)       // 30
-```
-
-A list that doesn't fit warns at the `time()` call itself and returns
-`nil` — an explicit ask gets a loud, localized answer instead of a
-silent fallback:
+**`date(YEAR:MON[:day])`** is the simple case — always a calendar
+date, 2 or 3 fields, with no duration reading to disambiguate against:
+a year (`0..65535`), a month (a bare name like `Sep`, or `1..12`),
+and an optional day (`1..31`, checked against that month/year's real
+length):
 
 ```
-time(1:70:30)     // nil, with a warning -- 70 isn't a valid minute
-time(1:2)         // nil, with a warning -- not three elements
+date(2026:Sep)        // year:month -- day defaults to 1
+date(2026:Sep:21)     // year:month:day
 ```
 
-Without `time()`, a colon chain is never a `TimeObj`: `x=1:8:30` alone
-stays a plain 3-element list, and `@` never sees a `TimeObj` either,
-since `time()` is the only thing that ever builds one.
+**`time(...)`** reads a wider range of shapes, auto-detecting instant
+vs. duration from the field count and whether the leading field looks
+like a plausible year (`1677..2262`):
+
+| Fields | Leading field looks like a year → instant | Otherwise → duration |
+|---|---|---|
+| 2 | `YEAR:MON` | `min:sec` |
+| 3 | `YEAR:MON:day` | `hr:min:sec` (hour unbounded) |
+| 4 | `YEAR:MON:day:hr` | `days:hr:min:sec` |
+| 5 | `YEAR:MON:day:hr:min` (local time) | `yrs:days:hr:min:sec` |
+| 7–10 | `y:Mon:d:h:m:s[:ms:us:ns]:TZ` — always an instant | — |
+
+Every instant form with an hour field (4, 5, and 7–10 fields) takes
+`1..24`, not `0..23`: `24` means midnight, the same 1-based convention
+month and day already use, so `time(2026:Sep:21:0:30)` is itself
+invalid — midnight there is `24:30`, not `0:30`.
+
+The 7–10-field form matches how a *dated* instant prints: year, month,
+day, hour, minute, second, zero to three fractional-second groups (ms,
+then us, then ns), then a mandatory trailing signed `±HHMM` timezone
+offset. An instant that lands on January 1, 1970 is the one exception
+— `printOn()` treats that date as the dateless sentinel (see `TimeObj`
+above) and prints the bare `hr:min:sec` with no date or offset at all,
+so reading that text back builds a duration, not the original instant:
+`time(1970:Jan:1:12:0:0:0)` prints as `12:0:0`, and `time(12:0:0)` is a
+duration (`:delta` true), not a round trip of the instant that printed it.
+
+```
+t=time(1:8:30)     // 3-field duration: hr:min:sec
+class(t)            // "TimeObj"
+t                    // 1:8:30 -- prints the same shape it was written in
+time(t :hr)          // 1
+time(t :min)         // 8
+time(t :sec)         // 30
+```
+
+A list that doesn't fit any of these shapes warns at the `time()`/
+`date()` call itself and returns `nil` — an explicit ask gets a loud,
+localized answer instead of a silent fallback:
+
+```
+time(1:70:30)        // nil, with a warning -- 70 isn't a valid minute
+time(1:2:3:4:5:6)     // nil, with a warning -- no shape above takes 6 fields
+```
+
+Without `time()`/`date()`, a colon chain is never a `DateObj`/
+`TimeObj`: `x=1:8:30` alone stays a plain 3-element list, and `@`
+never sees either object, since `time()`/`date()` are the only things
+that ever build one.
 
 `time()`'s positional argument only recognizes a `DateObj`, a colon
 list, or an existing `TimeObj`; anything else (`time(1)`, `time("x")`)
