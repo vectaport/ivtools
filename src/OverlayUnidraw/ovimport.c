@@ -1115,6 +1115,8 @@ void OvImportCmd::Execute () {
 	((OverlayEditor*)GetEditor())->DoAutoNewFrame();
 	if (comp_->IsA(GRAPHIC_COMP)) {
 
+	    ((OverlayEditor*)GetEditor())->DefaultGS((GraphicComp*)comp_);
+
 	    if (comp_->IsA(OVRASTER_COMP))
   	        ((RasterOvComp*)comp_)->SetPathName(path_);
 	    

@@ -1,0 +1,42 @@
+// src/comdraw/tests/opengs.comt -- opening, as the document, a drawtool file
+// whose graphics leave out some or all of their graphic state.  As with
+// import() (importgs.comt), what neither a graphic nor a picture around it
+// supplies comes from the editor's defaults.
+//
+// A document is opened from the command line, so each test is a subprocess.
+// The Open and Revert dialogs reach the same code through
+// OverlayEditor::SetComponent(), but need a user to click them.
+//
+// funcs: export() select() at() size() update()
+
+ok=true
+srand(int(time(:raw)))
+docpath="/tmp/ivtools-opengs-"+string(int(rand(0,999999)))+".drs"
+
+// --- test 1: every shape with no graphic state, and shapes inheriting a brush
+//             or a font from the picture around them, open and draw ---
+tf=open(docpath "w")
+print("drawtool(\nrectangle(0,0,50,50),\nline(0,0,50,50),\narrowline(0,0,50,50 :head),\nellipse(25,25,20,10),\n" :file tf)
+print("multiline((0,0),(50,50),(80,10)),\narrowmultiline((0,0),(50,50),(80,10) :tail),\npolygon((0,0),(50,50),(80,10)),\n" :file tf)
+print("bspline((0,0),(50,50),(80,10),(100,60)),\narrowspline((0,0),(50,50),(80,10),(100,60) :head),\n" :file tf)
+print("closedspline((0,0),(50,50),(80,10),(100,60)),\ntext(14,\"hello\"),\n" :file tf)
+print("picture(\nrectangle(0,0,50,50),\ntext(14,\"hello\")\n :brush 65535,3 :font \"fixed\",\"Courier\",12)\n)\n" :file tf)
+close(tf)
+cmd1="comdraw -stdin_off -runexpr \"update();n=size(list(select(:all)));print(\\\"OPENED:%d\\n\\\" n);exit\" "+docpath+" < /dev/null 2>&1 | tail -3 | tr \"\n\" \" \""
+out1=*$$open(cmd1 :pipe)
+ok=ok&&(index(out1 "OPENED:12" :substr)!=nil)
+print("1 comdraw file.drs; size(list(select(:all))) of 12 stateless shapes (expect OPENED:12): %v\n%s\n\n" ok out1)
+
+// --- test 2: missing state is filled in, and state the file supplies is kept ---
+tf=open(docpath "w")
+print("drawtool(\nrectangle(0,0,50,50 :brush 65535,7)\n)\n" :file tf)
+close(tf)
+cmd2="comdraw -stdin_off -runexpr \"update();print(\\\"OPENED:%s\\n\\\" export(at(select(:all) 0) :string :percomp));exit\" "+docpath+" < /dev/null 2>&1 | tail -3 | tr \"\n\" \" \""
+out2=*$$open(cmd2 :pipe)
+ok=ok&&(index(out2 "OPENED:rect(0,0,50,50" :substr)!=nil)&&(index(out2 ":brush 65535,7" :substr)!=nil)
+ok=ok&&(index(out2 ":fgcolor" :substr)!=nil)&&(index(out2 ":bgcolor" :substr)!=nil)
+ok=ok&&(index(out2 ":nonepat" :substr)!=nil||index(out2 ":graypat" :substr)!=nil||index(out2 ":pattern" :substr)!=nil)
+print("2 export() of an opened rectangle(0,0,50,50 :brush 65535,7) (expect brush kept, colors and pattern added): %v\n%s\n\n" ok out2)
+
+print("opengs: %v\n" ok)
+ok
