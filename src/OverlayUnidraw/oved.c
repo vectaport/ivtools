@@ -296,6 +296,7 @@ void OverlayEditor::InformComponents() {
 
 void OverlayEditor::SetComponent(Component* comp) {
     GetSelection()->Clear();
+    if (comp && comp->IsA(GRAPHIC_COMP)) DefaultGS((GraphicComp*)comp);
     IdrawEditor::SetComponent(comp);
     DoInformComponents(this, comp);
 }
@@ -446,3 +447,51 @@ RotateCmd* OverlayEditor::MakeRotateCmd(float angle) {
     return overlay_kit()->make_rotate_cmd(this, angle);
 }
 
+/* fill in what neither a graphic nor a group above it supplies; state a
+   group does supply is left nil below it, to be inherited. */
+static void default_gs (GraphicComp* comp, Graphic* defgs) {
+    Graphic* gr = comp->GetGraphic();
+    if (!gr || comp->IsA(OVRASTER_COMP)) return;
+
+    PSColor* fg = gr->GetFgColor();
+    PSColor* bg = gr->GetBgColor();
+    int fill = defgs->BgFilled();
+    if (fill != UNDEF && bg) fill = !bg->None();
+
+    if (comp->IsA(OVERLAYS_COMP)) {
+	FullGraphic rest(defgs);
+	if (gr->GetBrush()) rest.SetBrush(nil);
+	if (gr->GetPattern()) rest.SetPattern(nil);
+	if (gr->GetFont()) rest.SetFont(nil);
+	rest.SetColors(fg ? nil : defgs->GetFgColor(), bg ? nil : defgs->GetBgColor());
+	rest.FillBg(gr->BgFilled() != UNDEF ? UNDEF : fill);
+
+	Iterator i;
+	for (comp->First(i); !comp->Done(i); comp->Next(i))
+	    default_gs(comp->GetComp(i), &rest);
+
+    } else {
+	if (!gr->GetBrush()) gr->SetBrush(defgs->GetBrush());
+	if (!gr->GetPattern()) gr->SetPattern(defgs->GetPattern());
+	if (!gr->GetFont()) gr->SetFont(defgs->GetFont());
+	gr->SetColors(fg ? fg : defgs->GetFgColor(), bg ? bg : defgs->GetBgColor());
+	if (gr->BgFilled() == UNDEF) gr->FillBg(fill);
+    }
+}
+
+void OverlayEditor::DefaultGS (GraphicComp* comp) {
+    BrushVar* brVar = (BrushVar*) GetState("BrushVar");
+    PatternVar* patVar = (PatternVar*) GetState("PatternVar");
+    ColorVar* colVar = (ColorVar*) GetState("ColorVar");
+    FontVar* fntVar = (FontVar*) GetState("FontVar");
+
+    FullGraphic defgs;
+    if (brVar) defgs.SetBrush(brVar->GetBrush());
+    if (patVar) defgs.SetPattern(patVar->GetPattern());
+    if (colVar) {
+	defgs.FillBg(!colVar->GetBgColor()->None());
+	defgs.SetColors(colVar->GetFgColor(), colVar->GetBgColor());
+    }
+    if (fntVar) defgs.SetFont(fntVar->GetFont());
+    default_gs(comp, &defgs);
+}

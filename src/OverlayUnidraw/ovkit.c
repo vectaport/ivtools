@@ -265,6 +265,7 @@ Interactor* OverlayKit::Interior() {
 void OverlayKit::Init (OverlayComp* comp, const char* name) {
     InitMembers(comp);
     _ed->InitStateVars();
+    _ed->DefaultGS(comp);
     InitViewer();
     InitLayout(name);
 }

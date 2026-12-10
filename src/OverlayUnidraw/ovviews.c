@@ -455,7 +455,15 @@ void OverlaysView::Interpret (Command* cmd) {
     }
 }
 
-void OverlaysView::Update () { GVUpdater gvu(this); gvu.Update(); }
+/* state before structure: a child view computes its extent as it is created,
+   from whatever state it inherits. */
+class OverlaysUpdater : public GVUpdater {
+public:
+    OverlaysUpdater(GraphicView* gv) : GVUpdater(gv) {}
+    virtual void Update() { UpdateState(); UpdateStructure(); }
+};
+
+void OverlaysView::Update () { OverlaysUpdater gvu(this); gvu.Update(); }
 
 UList* OverlaysView::Elem (Iterator i) { return (UList*) i.GetValue(); }
 void OverlaysView::First (Iterator& i) { i.SetValue(_views->First()); }
