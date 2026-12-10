@@ -200,6 +200,10 @@ public:
     static int ding_count() {return _ding_count;} 
     // number of dings so far
 
+    void DefaultGS(GraphicComp*);
+    // give graphics in a tree read from a file the editor's current brush,
+    // pattern, colors, and font where the file supplies none.
+
 protected:
     void Init(OverlayComp* = nil, const char* = "OverlayEditor");
     // construct empty component tree if necessary, and pass to

@@ -92,9 +92,8 @@ TextOvComp::TextOvComp(istream& in, OverlayComp* parent)
 : OverlayComp(nil, parent) {
     _valid = GetParamList()->read_args(in, this); 
 
-    /* correct font vertical position */
-    PSFont* f = _gr->GetFont();
-    float sep = 1 - (f ? f->GetLineHt() : 0);
+    /* correct font vertical position, the inverse of TextScript::Definition() */
+    float sep = 1 - ((TextGraphic*)_gr)->GetLineHeight();
     Transformer* t = _gr->GetTransformer();
     float dx = 0., dy = sep;
 
