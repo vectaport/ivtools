@@ -335,7 +335,7 @@ against the cwd, but falls back by design when it is not found.
 
 ## Platform-Conditional Failures
 
-Two scripts pass under CI's Ubuntu/`xvfb` environment and fail on macOS
+Two scripts pass under CI's Ubuntu/`xvfb` environment and can fail on macOS
 for reasons unrelated to the behavior they test. Neither is an
 intentional failure -- those are deliberate, marked in the script, and
 announced in the log with an INTENTIONAL banner (rule 5 above). These
@@ -344,9 +344,9 @@ know which failures to discount:
 
 - **comlint_kw_wildcard.comt** shells out to `xvfb-run -a`, which
   XQuartz does not install (it ships `Xvfb` without the `xvfb-run`
-  wrapper). The script's own header explains why it insists on a fresh
-  display instead of the ambient one; that reasoning holds, and it is
-  also what makes the script Linux-only.
+  wrapper). It passes with this tree's own wrapper, `src/scripts/xvfb-run`,
+  on `PATH`, and fails without it. The script's own header explains why it
+  insists on a fresh display instead of the ambient one.
 - **comvalref.comt** asserts exact `strref()` deltas read back from a
   spawned comterp. The subprocess itself runs correctly -- it emits its
   `RESULT` line either way -- but several deltas differ from the Linux
