@@ -16,7 +16,8 @@
 //
 // missing: the prompt as a socket client sees it, that its text stays with
 // the connection that set it, and which text a slice installs -- all three
-// need a socket client
+// need a socket client, and are covered from one in
+// src/comterp_/mcp/tests/prompt_socket.py
 
 ok=1
 

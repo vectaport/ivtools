@@ -265,6 +265,18 @@ bracket. It is refused instead, with the open fragments named.
   not to the caller. `comterp listen` also writes a per-expression log there,
   which is why the two are not folded into replies.
 
+## Tests
+
+`tests/run_all.py` drives this server as a client would, against a real
+interpreter on a real socket, and `tests/TESTING.md` says how to run it and
+how to point it at a build rather than the installed binary. CI runs it
+against both `comterp` and `comdraw`.
+
+Most of it guards reply framing -- the subject of *How a reply is framed*
+above -- because every defect found there so far has been one client-side
+assumption about where a reply ends. `../tests/prompt.comt` covers the part
+of `prompt()` a script inside the interpreter can reach.
+
 ## Listing it publicly
 
 `REGISTRY.md` covers what publishing to the MCP registry would involve, why

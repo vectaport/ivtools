@@ -432,3 +432,6 @@ config/config-*.defs
 
 # AI-assistant working files, never intended for the repo
 .claude/
+
+# Python bytecode from the comterp_mcp test suite
+__pycache__/
