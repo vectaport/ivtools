@@ -53,6 +53,7 @@ interpreter, give that entry the command that starts it:
 | `COMTERP_MCP_CMD` | `comterp listen {port}` | Command that starts the interpreter; `{port}` is a free port the server picks |
 | `COMTERP_MCP_SEED` | none | Script `run()` on startup, before any call |
 | `COMTERP_MCP_TIMEOUT` | `30` | Seconds to wait for one expression |
+| `IVTOOLS_DYLD` | none | macOS only: restored as `DYLD_LIBRARY_PATH` for the interpreter, since macOS strips `DYLD_*` across the exec of a SIP-protected `python3` |
 
 Each backend takes its command port its own way, which is why this is a
 whole command line rather than a binary name: `comterp listen {port}`,

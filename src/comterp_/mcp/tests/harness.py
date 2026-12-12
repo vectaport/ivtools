@@ -12,6 +12,7 @@ loop that yields to the reactor -- that both are worth driving.
 
 import json
 import os
+import shlex
 import socket
 import subprocess
 import sys
@@ -27,15 +28,26 @@ BACKENDS = {
 
 
 def interpreter(backend):
-    """The binary to drive, honouring an override for a tree-local build."""
-    return os.environ.get("IVTOOLS_COMTERP", backend)
+    """The binary to drive, honouring an override for a tree-local build.
+
+    IVTOOLS_COMTERP first, then the binary COMTERP_MCP_CMD names, then the
+    backend's own name on PATH. Reading the second keeps one override pointing
+    both the MCP server and the sockets these modules open at the same build.
+    """
+    override = os.environ.get("IVTOOLS_COMTERP")
+    if override:
+        return override
+    words = shlex.split(os.environ.get("COMTERP_MCP_CMD", ""))
+    return words[0] if words else backend
 
 
 def child_env(backend):
     env = dict(os.environ)
-    # macOS strips DYLD_* when it execs a SIP-protected python3, so a tree-local
-    # build cannot inherit it: carry it under a name of our own and restore it
-    # here, for the interpreter this suite spawns. TESTING.md has the recipe.
+    # macOS strips DYLD_* across an exec of a SIP-protected python3, so a
+    # tree-local build cannot inherit it. Restoring it here reaches the
+    # interpreters this suite execs itself; the one behind the MCP server is
+    # reached by IVTOOLS_DYLD, which comterp_mcp.py restores at its own
+    # launch. TESTING.md has the recipe.
     if os.environ.get("IVTOOLS_DYLD"):
         env["DYLD_LIBRARY_PATH"] = os.environ["IVTOOLS_DYLD"]
     env.setdefault("COMTERP_MCP_CMD",

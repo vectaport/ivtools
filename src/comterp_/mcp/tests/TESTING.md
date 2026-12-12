@@ -46,13 +46,20 @@ IVTOOLS_DYLD=$PWD/src/ComTerp/DARWIN:$PWD/src/ComUtil/DARWIN:... \
 `IVTOOLS_DYLD` exists because macOS strips `DYLD_*` from the environment when
 it execs a SIP-protected `python3`: exporting `DYLD_LIBRARY_PATH` has no
 effect on anything this suite spawns, so the harness carries the value under a
-name of its own and restores it for the child. On Linux `LD_LIBRARY_PATH`
-needs no such help and is simply inherited.
+name of its own and restores it for the child. The interpreter behind the MCP
+server is two execs away -- through `python3` -- so `comterp_mcp.py` restores
+it from the same variable at its own launch. On Linux `LD_LIBRARY_PATH` needs
+no such help and is simply inherited.
 
 `IVTOOLS_MCP_TEST_PORT` (default 21830) moves the two ports the socket
 modules bind, for a machine where those are taken or a second run in parallel.
+
 `COMTERP_MCP_CMD` overrides the spawn command outright, as it does for the
-server itself.
+server itself. The socket modules open their own interpreters rather than
+going through the server, so they would otherwise drive a different build from
+the MCP modules in the same run: with `IVTOOLS_COMTERP` unset, the harness
+takes the binary from the front of `COMTERP_MCP_CMD`, leaving one override to
+point every check at one build. `IVTOOLS_COMTERP` wins where both are set.
 
 ## The modules
 
