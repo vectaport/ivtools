@@ -154,7 +154,7 @@
 #include <Attribute/attrlist.h>
 #include <Attribute/attrvalue.h>
 
-#include <X11/keysym.h>
+#include <ivstd/keysyms.h>
 
 #include <stdlib.h>
 #include <string.h>
