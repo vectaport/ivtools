@@ -38,6 +38,21 @@ them down. Each test function manages its own process lifecycle.
 `drawmo` exits 0 on full pass, 1 on any failure. All test progress and
 failure messages go to stderr; the exit code is the CI signal.
 
+### Running on a private display
+
+```bash
+xvfb-run -a ./drawmo --tests ringpair10
+```
+
+Run directly, `drawmo` opens every drawserv window on your own display, where a
+stray click or keystroke can land in a test. `xvfb-run -a` gives the run a
+virtual display of its own. On macOS the wrapper is `src/scripts/xvfb-run`:
+call it by path (`../../scripts/xvfb-run -a ./drawmo`) or put `src/scripts` on
+`PATH`. It uses the `Xvfb` that XQuartz installs.
+
+Only the display is private. TCP ports are still shared with any other drawserv
+or comdraw on the machine.
+
 ### Runs in GitHub Actions CI (headless, under xvfb)
 
 The hosted CI (`.github/workflows/ci.yml`) runs the full suite under xvfb and
