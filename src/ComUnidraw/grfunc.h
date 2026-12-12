@@ -58,6 +58,28 @@ protected:
     // when set, collects each component as its create command builds it.
 };
 
+/* the keywords the shared CreateGraphicFunc helpers take off a creation
+   command's argument list, so every command that builds a graphic honors
+   them whatever its own positional arguments are */
+#define CREATEGRAPHIC_DOCKEYS \
+	    ":transform a00,a01,a10,a11,a20,a21   explicit 6-element transform, overriding the screen-derived default", \
+	    ":annotation text       attach text to the new component as its annotation", \
+	    ":brush linepat,width   set line pattern/width for this graphic", \
+	    ":nonebr                draw this graphic with no brush, and so no outline", \
+	    ":fgcolor name,r,g,b    set foreground color by name, the rgb intensities (0..1) used when the name doesn't resolve", \
+	    ":bgcolor name,r,g,b    set background color by name, the rgb intensities (0..1) used when the name doesn't resolve", \
+	    ":fillbg flag           fill the background with the background color when flag is non-zero", \
+	    ":pattern bits...       set the fill pattern from 1, 8 or 16 rows of bits", \
+	    ":graypat level         set the fill pattern to a gray level, 0 to 1", \
+	    ":nonepat               draw this graphic with no pattern, and so unfilled", \
+	    ":font name|name,printfont,printsize   set this graphic's font by X name, or by [name,printfont,printsize]"
+
+/* the arrowhead keywords CreateGraphicFunc::get_arrows takes off the list */
+#define CREATEGRAPHIC_ARROW_DOCKEYS \
+	    ":head                  draw an arrowhead at the last point", \
+	    ":tail                  draw an arrowhead at the first point", \
+	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default"
+
 //: rectangle drawing command for comdraw.
 // compview=rect(x0,y0,x1,y1) -- create a rectangle <br>
 // compview=rectangle(x0,y0,x1,y1) -- same as rect
@@ -69,7 +91,7 @@ public:
 	return "compview=%s(x0,y0,x1,y1 :brush linepat,width) -- create a rectangle"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":brush linepat,width   set line pattern/width for this graphic",
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -87,9 +109,8 @@ public:
 	return "compview=%s(x0,y0,x1,y1 :head :tail :arrowscale float) -- create a line"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":head                  draw an arrowhead at the last point",
-	    ":tail                  draw an arrowhead at the first point",
-	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
+	    CREATEGRAPHIC_ARROW_DOCKEYS,
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -104,6 +125,13 @@ public:
     virtual void execute();
     virtual const char* docstring() { 
 	return "compview=%s(x0,y0,r1,r2) -- create an ellipse"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    CREATEGRAPHIC_DOCKEYS,
+	    nil
+	};
+	return keys;
+    }
 };
 
 //: text drawing command for comdraw.
@@ -116,7 +144,7 @@ public:
 	return "compview=%s(x0,y0 textstr :font name|name,printfont,printsize) -- create a text string"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":font name|name,printfont,printsize   set this text's font by X name, or by [name,printfont,printsize]",
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -134,10 +162,8 @@ public:
 	return "compview=%s(x0,y0[,x1,y1,...] :brush linepat,width :head :tail :arrowscale float) -- create a multiline"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":brush linepat,width   set line pattern/width for this graphic",
-	    ":head                  draw an arrowhead at the last point",
-	    ":tail                  draw an arrowhead at the first point",
-	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
+	    CREATEGRAPHIC_ARROW_DOCKEYS,
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -155,9 +181,8 @@ public:
 	return "compview=%s(x0,y0[,x1,y1,...] :head :tail :arrowscale float) -- create an open spline"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":head                  draw an arrowhead at the last point",
-	    ":tail                  draw an arrowhead at the first point",
-	    ":arrowscale float      scale the arrowheads, the viewer's magnification by default",
+	    CREATEGRAPHIC_ARROW_DOCKEYS,
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -172,6 +197,13 @@ public:
     virtual void execute();
     virtual const char* docstring() { 
 	return "compview=%s(x0,y0[,x1,y1,...]) -- create a polygon"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    CREATEGRAPHIC_DOCKEYS,
+	    nil
+	};
+	return keys;
+    }
 };
 
 //: closed spline drawing command for comdraw.
@@ -182,6 +214,13 @@ public:
     virtual void execute();
     virtual const char* docstring() { 
 	return "compview=%s(x0,y0[,x1,y1,...]) -- create a closed spline"; }
+    virtual const char** dockeys() {
+	static const char* keys[] = {
+	    CREATEGRAPHIC_DOCKEYS,
+	    nil
+	};
+	return keys;
+    }
 };
 
 //: raster creation command for comdraw.
@@ -194,7 +233,7 @@ public:
 	return "compview=%s([xbeg,ybeg,xend,yend] :rgb w,h,pixels :transform a00,a01,a10,a11,a20,a21) -- create a raster spanning inclusive pixel corners xbeg,ybeg to xend,yend; pixels is w*h flat r,g,b values, w*h nested (r,g,b) triples, w*h packed 0xRRGGBB ints, or a packed string(w*h UIntType) of 0xRRGGBB chunks"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":transform a00,a01,a10,a11,a20,a21   explicit 6-element transform, overriding the screen-derived default",
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
@@ -708,7 +747,7 @@ public:
 	return "compview=%s([compview ...] :transform a00,a01,a10,a11,a20,a21) -- create a group graphic from unparented graphics, the form a group exports as"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
-	    ":transform a00,a01,a10,a11,a20,a21   transform of the group as a whole, identity by default",
+	    CREATEGRAPHIC_DOCKEYS,
 	    nil
 	};
 	return keys;
