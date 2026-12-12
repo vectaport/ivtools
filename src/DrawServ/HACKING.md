@@ -73,6 +73,27 @@ attribute dialog hands back, where an entry the user deleted has to go
 away) emits nothing: removing a key the far side still holds would need
 a call that does not exist yet.
 
+### A group's descendants
+
+A group travels as its `picture(...)` text, with each child's own text
+inside it. `DrawServ::script_comp()` writes that text for a paste, a
+duplicate and a newly formed link alike. `DrawServ::add_grid()` gives
+every descendant a grid id. Each id is written as `:grid`/`:sid` among
+its own child's keywords, and the far node registers those ids the same
+way when the group is pasted there. So `setattr(grid("child") ...)`
+crosses with no new message type. Deleting the group tombstones every
+id in its tree, and undoing the delete revives them all.
+
+A child's id is only a name. The lock stays with the top-level group:
+`LinkSelection::Reserve()` passes over a comp whose parent has a grid
+id (`DrawServ::nested_grid()`). So a child selected by script is
+restyled locally only, and a command that names its own target, such as
+`setattr()`, is how a child is changed on every node.
+
+`add_grid()` also replaces an id that `Copy()` carried over from a
+graphic still on the canvas. A duplicate or a pasted copy then gets ids
+of its own at every depth.
+
 ### Implementation steps
 
 1. **drawclasses.h** — add a new class ID, incrementing from the last:

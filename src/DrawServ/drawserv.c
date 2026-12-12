@@ -344,21 +344,14 @@ void DrawServ::ExecuteCmd(Command* cmd) {
 	    
 	    original = add_grid(comp, grid, sid);
 
-	    if (comp && (original || linklist()->Number()>1)) {
-	      Creator* creator = unidraw->GetCatalog()->GetCreator();
-	      OverlayScript* scripter = (OverlayScript*)
-		creator->Create(Combine(comp->GetClassId(), SCRIPT_VIEW));
-	      if (scripter) {
-		scripter->SetSubject(comp);
-		if (comp->IsA(OVRASTER_COMP))
-		  ((RasterScript*)scripter)->SetCommandSerialize(true);
-		if (scripted) 
-		  sbuf << ';';
-		else 
-		  scripted = true;
-		boolean status = scripter->Definition(sbuf);
-		delete scripter;
-	      }
+	    std::ostringstream compbuf;
+	    if (comp && (original || linklist()->Number()>1) &&
+		script_comp(comp, compbuf)) {
+	      if (scripted) 
+		sbuf << ';';
+	      else 
+		scripted = true;
+	      sbuf << compbuf.str();
 	    }
 	  }
 	}
@@ -1451,21 +1444,14 @@ void DrawServ::SendAllToBackgroundEditor(DrawLink* link, DrawEditor* fged) {
 		OverlayComp* comp = (OverlayComp*)bgfcomp->GetComp(it);
 		original = add_grid(comp, grid, sid);
 
-		if (comp && (original || linklist()->Number()>1)) {
-		    Creator* creator = unidraw->GetCatalog()->GetCreator();
-		    OverlayScript* scripter = (OverlayScript*)
-			creator->Create(Combine(comp->GetClassId(), SCRIPT_VIEW));
-		    if (scripter) {
-			scripter->SetSubject(comp);
-			if (comp->IsA(OVRASTER_COMP))
-			  ((RasterScript*)scripter)->SetCommandSerialize(true);
-			if (scripted) 
-			    sbuf << ';';
-			else 
-			    scripted = true;
-			boolean status = scripter->Definition(sbuf);
-			delete scripter;
-		    }
+		std::ostringstream compbuf;
+		if (comp && (original || linklist()->Number()>1) &&
+		    script_comp(comp, compbuf)) {
+		    if (scripted) 
+			sbuf << ';';
+		    else 
+			scripted = true;
+		    sbuf << compbuf.str();
 		}
 	    }
 	}
@@ -1502,23 +1488,14 @@ void DrawServ::SendAllToForegroundEditor(DrawLink* link, DrawEditor* bged) {
 		OverlayComp* comp = (OverlayComp*)bgfcomp->GetComp(it);
 		original = add_grid(comp, grid, sid);
 		
-		if (comp && (original || linklist()->Number()>1)) {
-		    Creator* creator = unidraw->GetCatalog()->GetCreator();
-		    OverlayScript* scripter = (OverlayScript*)
-			creator->Create(Combine(comp->GetClassId(), SCRIPT_VIEW));
-		    if (scripter) {
-			scripter->SetSubject(comp);
-			if (comp->IsA(OVRASTER_COMP))
-			    ((RasterScript*)scripter)->SetCommandSerialize(true);
-			if (scripted) 
-			    sbuf << ';';
-			else 
-			    scripted = true;
-			sbuf << "_comp=";
-			boolean status = scripter->Definition(sbuf);
-			sbuf << ";back(_comp)";
-			delete scripter;
-		    }
+		std::ostringstream compbuf;
+		if (comp && (original || linklist()->Number()>1) &&
+		    script_comp(comp, compbuf)) {
+		    if (scripted) 
+			sbuf << ';';
+		    else 
+			scripted = true;
+		    sbuf << "_comp=" << compbuf.str() << ";back(_comp)";
 		}
 	    }
 	}
@@ -1551,6 +1528,12 @@ void DrawServ::remove_grid(OverlayComp* comp) {
         graphicid->grcomp(nil);
         graphicid->deleted(true);
     }
+    if (comp && comp->IsA(OVERLAYS_COMP)) {
+        OverlaysComp* comps = (OverlaysComp*)comp;
+        Iterator i;
+        for (comps->First(i); !comps->Done(i); comps->Next(i))
+            remove_grid((OverlayComp*)comps->GetComp(i));
+    }
 }
 
 void DrawServ::restore_grid(OverlayComp* comp, uuid_t id, uuid_t selector) {
@@ -1563,9 +1546,33 @@ void DrawServ::restore_grid(OverlayComp* comp, uuid_t id, uuid_t selector) {
     graphicid->selector(selector);
     graphicid->selected(LinkSelection::NotSelected);
     graphicid->deleted(false);
+    add_child_grids(comp, selector);
 }
 
 boolean DrawServ::add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid) {
+    boolean original = add_one_grid(comp, grid, sid, nil);
+    add_child_grids(comp, sid);
+    return original;
+}
+    
+
+void DrawServ::send_line(DrawLink* link, const char* cmdstring) {
+  int fd = link->handle();
+  if (fd<0) return;
+  link->log_outgoing_command(cmdstring);
+  char prefix[32];
+  int prefixlen = link->debug_usec()>0 ?
+    snprintf(prefix, sizeof(prefix), "usleep(%d);", link->debug_usec()) : 0;
+  if (!write_full(fd, prefix, prefixlen) ||
+      !write_full(fd, cmdstring, strlen(cmdstring)) || !write_full(fd, "\n", 1))
+    fprintf(stderr, "drawserv: failed to send command to %s:%d (lid=%.8s): %s\n",
+	    link->hostname(), link->portnum(), link->linkid_str(), strerror(errno));
+  if (_linklist->Includes(link))
+    link->ackhandler()->start_timer();
+}
+
+boolean DrawServ::add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
+			       unsigned char* owner) {
     boolean original = false;
     static int grid_sym = symbol_add("grid");
     static int sid_sym = symbol_add("sid");
@@ -1586,6 +1593,19 @@ boolean DrawServ::add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid) {
 	
     }
     
+    /* an id live on another comp was carried over by Copy(): this comp is
+       a new graphic and needs an id of its own. */
+    if (!uuid_is_null(grid)) {
+	void *ptr = nil;
+	if (gridtable()->find(ptr, uuid_key(grid))) {
+	    GraphicId* graphicid = (GraphicId*)ptr;
+	    if (!graphicid->deleted() && graphicid->grcomp() != comp) {
+		uuid_clear(grid);
+		uuid_clear(sid);
+	    }
+	}
+    }
+
     /* unique id already assigned */
     if (!uuid_is_null(grid) && !uuid_is_null(sid)) {
 	void *ptr = nil;
@@ -1608,10 +1628,14 @@ boolean DrawServ::add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid) {
     /* also mark with selector id */
     else {
 	original = true;
-	GraphicId* graphicid = new GraphicId(((DrawServ*)unidraw)->sessionid());
+	/* a descendant's id is only a name: the top-level comp's owner
+	   holds its lock. */
+	uuid_t selector;
+	if (owner) uuid_copy(selector, owner);
+	else uuid_copy(selector, sessionid());
+	GraphicId* graphicid = new GraphicId(selector);
 	grid = graphicid->generate_id();
 	graphicid->grcomp(comp);
-	graphicid->selector(((DrawServ*)unidraw)->sessionid());
 
 	uuid_copy(grid, graphicid->id());
 	uuid_string_t grid_str;
@@ -1641,23 +1665,43 @@ boolean DrawServ::add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid) {
 			    (uuid_compare(graphicid->selector(),sessionid())==0 ? LinkSelection::LocallySelected : LinkSelection::WaitingToBeSelected) : 
 			    LinkSelection::NotSelected);
 	#endif
-	graphicid->selected(LinkSelection::LocallySelected);  // this assumes an initial paste that leaves the graphic in the clipboard
+	/* an initial paste leaves the top-level graphic selected here */
+	graphicid->selected(owner ? LinkSelection::NotSelected :
+			    LinkSelection::LocallySelected);
     }
     return original;
 }
-    
 
-void DrawServ::send_line(DrawLink* link, const char* cmdstring) {
-  int fd = link->handle();
-  if (fd<0) return;
-  link->log_outgoing_command(cmdstring);
-  char prefix[32];
-  int prefixlen = link->debug_usec()>0 ?
-    snprintf(prefix, sizeof(prefix), "usleep(%d);", link->debug_usec()) : 0;
-  if (!write_full(fd, prefix, prefixlen) ||
-      !write_full(fd, cmdstring, strlen(cmdstring)) || !write_full(fd, "\n", 1))
-    fprintf(stderr, "drawserv: failed to send command to %s:%d (lid=%.8s): %s\n",
-	    link->hostname(), link->portnum(), link->linkid_str(), strerror(errno));
-  if (_linklist->Includes(link))
-    link->ackhandler()->start_timer();
+void DrawServ::add_child_grids(OverlayComp* comp, uuid_t owner) {
+    if (!comp || !comp->IsA(OVERLAYS_COMP)) return;
+    OverlaysComp* comps = (OverlaysComp*)comp;
+    Iterator i;
+    for (comps->First(i); !comps->Done(i); comps->Next(i)) {
+	OverlayComp* child = (OverlayComp*)comps->GetComp(i);
+	uuid_t grid; uuid_clear(grid);
+	uuid_t sid; uuid_clear(sid);
+	add_one_grid(child, grid, sid, owner);
+	add_child_grids(child, owner);
+    }
+}
+
+boolean DrawServ::nested_grid(OverlayComp* comp) {
+    OverlayComp* parent = comp ? (OverlayComp*)comp->GetParent() : nil;
+    void* ptr = nil;
+    return parent && compidtable()->find(ptr, (void*)parent);
+}
+
+boolean DrawServ::script_comp(OverlayComp* comp, ostream& out) {
+    Creator* creator = unidraw->GetCatalog()->GetCreator();
+    OverlayScript* scripter = (OverlayScript*)
+	creator->Create(Combine(comp->GetClassId(), SCRIPT_VIEW));
+    if (!scripter) return false;
+    scripter->SetSubject(comp);
+    /* a group's Definition() reads the child views Update() builds */
+    scripter->Update();
+    if (comp->IsA(OVRASTER_COMP))
+	((RasterScript*)scripter)->SetCommandSerialize(true);
+    boolean status = scripter->Definition(out);
+    delete scripter;
+    return status;
 }

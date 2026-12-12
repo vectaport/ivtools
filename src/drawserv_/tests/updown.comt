@@ -2827,3 +2827,214 @@ setattr_test=func(
   print("setattr: ds2 shut down\n" :err);
 
   ok)
+
+/* pastegroup test -- a group built and pasted on ds1 reaches ds2 whole,
+   with a grid id on every descendant, so each child is addressable on both
+   nodes afterward.  The group nests a second group, so ids are checked two
+   levels down.  Then setattr() on a child crosses both ways, dup() gives
+   the copy fresh ids at every depth, delete() tombstones the group's whole
+   tree on both nodes and its undo revives it on ds1, and a third node
+   linked last receives the group whole from ds1. */
+pastegroup_test=func(
+  poll_usec=200000;
+  timeout=30*1000000/poll_usec;
+
+  /* --- launch ds1 (source) --- */
+  ds1_port=find_open_port(:base_port 20002);
+  ds1_import=ds1_port-1;
+  global(drawserv_uppg1)=false;
+  print("pastegroup: launching ds1 on port %d\n" ds1_port :err);
+  cmdstr=print("drawserv -geometry 756x491+0+0 -comdraw %d -import %d -stdin_off -runexpr \"remote(\\\"127.0.0.1\\\" %d \\\"global(drawserv_uppg1)=true\\\")\" &" ds1_port ds1_import callback_port :str);
+  shell(cmdstr);
+  cnt=0;
+  while(!global(drawserv_uppg1) && cnt<timeout update(poll_usec);cnt++);
+  if(!global(drawserv_uppg1) :then
+    print("pastegroup: FAIL ds1 did not come up\n" :err);
+    return(false));
+  print("pastegroup: ds1 up on %d\n" ds1_port :err);
+
+  /* --- launch ds2 (dest) --- */
+  ds2_port=find_open_port(:base_port 30002);
+  ds2_import=ds2_port-1;
+  global(drawserv_uppg2)=false;
+  print("pastegroup: launching ds2 on port %d\n" ds2_port :err);
+  cmdstr=print("drawserv -geometry 756x491+756+0 -comdraw %d -import %d -stdin_off -runexpr \"remote(\\\"127.0.0.1\\\" %d \\\"global(drawserv_uppg2)=true\\\")\" &" ds2_port ds2_import callback_port :str);
+  shell(cmdstr);
+  cnt=0;
+  while(!global(drawserv_uppg2) && cnt<timeout update(poll_usec);cnt++);
+  if(!global(drawserv_uppg2) :then
+    print("pastegroup: FAIL ds2 did not come up\n" :err);
+    return(false));
+  print("pastegroup: ds2 up on %d\n" ds2_port :err);
+
+  sock1=socket("127.0.0.1" ds1_port);
+  sock2=socket("127.0.0.1" ds2_port);
+  if(!sock1 || !sock2 :then
+    print("pastegroup: FAIL could not connect to both nodes\n" :err);
+    if(sock1 :then remote(sock1 "exit" :nowait);close(sock1));
+    if(sock2 :then remote(sock2 "exit" :nowait);close(sock2));
+    return(false));
+
+  remote(sock1 print("drawlink(\"127.0.0.1\" %d)" ds2_port :str));
+  cnt=0;
+  while(remote(sock1 "size(drawlink(:table))")<1 && cnt<timeout usleep(poll_usec);cnt++);
+
+  /* --- ds1: a group holding a rect and a nested group of one ellipse --- */
+  remote(sock1 "g=picture(rect(10,10,60,60 :hp 3) picture(ellipse(150,150,30,30 :d 2) :e 5) :team 9)");
+  cnt=0;
+  while(remote(sock1 "size(grid(:table))")<4 && cnt<timeout usleep(100000);cnt++);
+  ok=remote(sock1 "size(grid(:table))")==4;
+  print("pastegroup: ds1 size(grid(:table))==4 is %v\n" ok :err);
+  if(!ok :then print("pastegroup: FAIL ds1 did not give every descendant an id\n" :err));
+
+  gid=remote(sock1 "g.grid");
+  rid=remote(sock1 "at(g 0).grid");
+  nid=remote(sock1 "at(g 1).grid");
+  eid=remote(sock1 "at(at(g 1) 0).grid");
+  ok=ok && type(gid)==`StringType && type(rid)==`StringType &&
+    type(nid)==`StringType && type(eid)==`StringType;
+  print("pastegroup: ds1 ids group=%v rect=%v nested=%v ellipse=%v\n" gid rid nid eid :err);
+  if(!ok :then print("pastegroup: FAIL could not read the ids on ds1\n" :err));
+
+  /* --- ds2: the same tree, named by the same ids --- */
+  cnt=0;
+  while(ok && remote(sock2 "size(grid(:table))")<4 && cnt<timeout usleep(poll_usec);cnt++);
+  arrived=ok && remote(sock2 "size(grid(:table))")==4;
+  print("pastegroup: ds2 size(grid(:table))==4 is %v\n" arrived :err);
+  if(ok && !arrived :then print("pastegroup: FAIL the group's ids did not all reach ds2\n" :err));
+  ok=ok && arrived;
+
+  shape=ok &&
+    remote(sock2 print("size(grid(%c%s%c))" 34 gid 34 :str))==2 &&
+    remote(sock2 print("size(grid(%c%s%c))" 34 nid 34 :str))==1 &&
+    remote(sock2 print("at(grid(%c%s%c) 0).grid" 34 gid 34 :str))==rid &&
+    remote(sock2 print("at(grid(%c%s%c) 1).grid" 34 gid 34 :str))==nid &&
+    remote(sock2 print("at(grid(%c%s%c) 0).grid" 34 nid 34 :str))==eid;
+  print("pastegroup: ds2 has the group's children in place = %v\n" shape :err);
+  if(ok && !shape :then print("pastegroup: FAIL ds2's group is not the same tree\n" :err));
+  ok=ok && shape;
+
+  attrs=ok &&
+    remote(sock2 print("grid(%c%s%c).team" 34 gid 34 :str))==9 &&
+    remote(sock2 print("grid(%c%s%c).hp" 34 rid 34 :str))==3 &&
+    remote(sock2 print("grid(%c%s%c).e" 34 nid 34 :str))==5 &&
+    remote(sock2 print("grid(%c%s%c).d" 34 eid 34 :str))==2;
+  print("pastegroup: ds2 has team hp e d = %v\n" attrs :err);
+  if(ok && !attrs :then print("pastegroup: FAIL attributes at some depth did not arrive\n" :err));
+  ok=ok && attrs;
+
+  /* --- setattr() on a child, ds1 -> ds2 --- */
+  readhp=print("grid(%c%s%c).hp" 34 rid 34 :str);
+  remote(sock1 print("setattr(grid(%c%s%c) :hp 7)" 34 rid 34 :str));
+  cnt=0;
+  while(ok && remote(sock2 readhp)!=7 && cnt<timeout usleep(100000);cnt++);
+  fwd=ok && remote(sock2 readhp)==7;
+  print("pastegroup: ds2 sees the child's hp=%v (expect 7)\n" remote(sock2 readhp) :err);
+  if(ok && !fwd :then print("pastegroup: FAIL setattr() on a child did not reach ds2\n" :err));
+  ok=ok && fwd;
+
+  /* --- setattr() on a grandchild, ds2 -> ds1 --- */
+  readd=print("grid(%c%s%c).d" 34 eid 34 :str);
+  remote(sock2 print("setattr(grid(%c%s%c) :d 8)" 34 eid 34 :str));
+  cnt=0;
+  while(ok && remote(sock1 readd)!=8 && cnt<timeout usleep(100000);cnt++);
+  backok=ok && remote(sock1 readd)==8 && remote(sock2 readd)==8;
+  print("pastegroup: ds1 sees the grandchild's d=%v (expect 8)\n" remote(sock1 readd) :err);
+  if(ok && !backok :then print("pastegroup: FAIL setattr() on a grandchild did not reach ds1\n" :err));
+  ok=ok && backok;
+
+  /* --- selecting a child on ds2 asks ds1 for nothing: the child's id is
+     only a name and the group holds the lock, so the child's row stays
+     NotSelected on both nodes while ds2 has it selected locally --- */
+  rowsel=print("t=grid(:table);r=nil;for(i=0 i<size(t) i++ if(at(t i).grid==%c%s%c :then r=at(t i).selected));r" 34 substr(rid 8) 34 :str);
+  remote(sock2 print("select(grid(%c%s%c))" 34 rid 34 :str));
+  usleep(500000);
+  nolock=ok && remote(sock2 "size(select())")==1 &&
+    remote(sock2 rowsel)=="NotSelected" && remote(sock1 rowsel)=="NotSelected";
+  print("pastegroup: ds2 selects the child with no lock traffic = %v\n" nolock :err);
+  if(ok && !nolock :then print("pastegroup: FAIL selecting a child took a lock of its own\n" :err));
+  ok=ok && nolock;
+  remote(sock2 "select(:clear)");
+
+  /* --- dup(): four fresh ids, none reused from the original --- */
+  remote(sock1 "select(g);dup()");
+  cnt=0;
+  while(ok && remote(sock1 "size(grid(:table))")<8 && cnt<timeout usleep(100000);cnt++);
+  dupped=ok && remote(sock1 "size(grid(:table))")==8;
+  print("pastegroup: ds1 size(grid(:table))==8 after dup() is %v\n" dupped :err);
+  if(ok && !dupped :then print("pastegroup: FAIL dup() did not give the copy its own ids\n" :err));
+  ok=ok && dupped;
+
+  did=remote(sock1 "at(select() 0).grid");
+  print("pastegroup: duplicate group=%v\n" did :err);
+  cnt=0;
+  while(ok && remote(sock2 "size(grid(:table))")<8 && cnt<timeout usleep(poll_usec);cnt++);
+  dupok=ok && type(did)==`StringType && did!=gid &&
+    remote(sock2 "size(grid(:table))")==8 &&
+    remote(sock2 print("size(grid(%c%s%c))" 34 did 34 :str))==2 &&
+    remote(sock2 print("size(at(grid(%c%s%c) 1))" 34 did 34 :str))==1 &&
+    remote(sock2 print("at(grid(%c%s%c) 0).grid" 34 did 34 :str))!=rid;
+  print("pastegroup: ds2 has the duplicate whole, with its own ids = %v\n" dupok :err);
+  if(ok && !dupok :then print("pastegroup: FAIL the duplicate did not reach ds2 whole\n" :err));
+  ok=ok && dupok;
+
+  /* --- delete(): the original's four ids are tombstoned on both nodes.
+     dup() left the copy selected, so the group is reselected first: a
+     delete relays only what this node holds. --- */
+  remote(sock1 print("select(grid(%c%s%c))" 34 gid 34 :str));
+  remote(sock1 print("delete(grid(%c%s%c))" 34 gid 34 :str));
+  cnt=0;
+  while(ok && remote(sock2 "size(grid(:table))")>4 && cnt<timeout usleep(poll_usec);cnt++);
+  gone=ok &&
+    remote(sock1 "size(grid(:table))")==4 && remote(sock1 "size(grid(:del))")==4 &&
+    remote(sock2 "size(grid(:table))")==4 && remote(sock2 "size(grid(:del))")==4;
+  print("pastegroup: four ids tombstoned on both nodes = %v\n" gone :err);
+  if(ok && !gone :then print("pastegroup: FAIL delete() did not tombstone the whole group\n" :err));
+  ok=ok && gone;
+
+  /* --- undo() on ds1 revives every id in the group's tree --- */
+  remote(sock1 "undo()");
+  revived=ok &&
+    remote(sock1 "size(grid(:table))")==8 && remote(sock1 "size(grid(:del))")==0 &&
+    remote(sock1 print("grid(%c%s%c).d" 34 eid 34 :str))==8;
+  print("pastegroup: undo() revives the group's ids on ds1 = %v\n" revived :err);
+  if(ok && !revived :then print("pastegroup: FAIL undo() did not revive the whole group\n" :err));
+  ok=ok && revived;
+
+  /* --- ds3 linked last receives both groups whole from ds1 --- */
+  ds3_port=find_open_port(:base_port 40002);
+  ds3_import=ds3_port-1;
+  global(drawserv_uppg3)=false;
+  print("pastegroup: launching ds3 on port %d\n" ds3_port :err);
+  cmdstr=print("drawserv -geometry 756x491+0+520 -comdraw %d -import %d -stdin_off -runexpr \"remote(\\\"127.0.0.1\\\" %d \\\"global(drawserv_uppg3)=true\\\")\" &" ds3_port ds3_import callback_port :str);
+  shell(cmdstr);
+  cnt=0;
+  while(!global(drawserv_uppg3) && cnt<timeout update(poll_usec);cnt++);
+  sock3=nil;
+  if(global(drawserv_uppg3) :then sock3=socket("127.0.0.1" ds3_port));
+  late=ok && sock3;
+  if(ok && !late :then print("pastegroup: FAIL ds3 did not come up\n" :err));
+  if(late :then
+    remote(sock1 print("drawlink(\"127.0.0.1\" %d)" ds3_port :str));
+    cnt=0;
+    while(remote(sock3 "size(grid(:table))")<8 && cnt<timeout usleep(poll_usec);cnt++);
+    late=remote(sock3 "size(grid(:table))")==8 &&
+      remote(sock3 print("size(grid(%c%s%c))" 34 gid 34 :str))==2 &&
+      remote(sock3 print("at(grid(%c%s%c) 0).grid" 34 nid 34 :str))==eid &&
+      remote(sock3 print("grid(%c%s%c).d" 34 eid 34 :str))==8 &&
+      remote(sock3 print("size(grid(%c%s%c))" 34 did 34 :str))==2);
+  print("pastegroup: ds3 linked last has both groups whole = %v\n" late :err);
+  if(ok && !late :then print("pastegroup: FAIL a late-joining node did not receive the groups whole\n" :err));
+  ok=ok && late;
+
+  /* --- tear all down --- */
+  if(sock3 :then remote(sock3 "exit" :nowait);close(sock3));
+  remote(sock1 "exit" :nowait);close(sock1);
+  remote(sock2 "exit" :nowait);close(sock2);
+  cnt=0;
+  while((drawserv_running(:ds_running_port ds1_port) ||
+         drawserv_running(:ds_running_port ds2_port) ||
+         drawserv_running(:ds_running_port ds3_port)) && cnt<50 usleep(100000);cnt++);
+  print("pastegroup: nodes shut down\n" :err);
+
+  ok)

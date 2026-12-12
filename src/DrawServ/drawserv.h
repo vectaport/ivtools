@@ -144,18 +144,21 @@ public:
   
   boolean add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid);
   // register comp with a grid id (generating one if it has none yet) and
-  // the session id that owns it; returns true if this is the first time
-  // comp has been registered. Used to distribute brand-new graphics, such
-  // as a paste() or duplicate()'s resulting comps.
+  // the session id that owns it, and every descendant with an id of its
+  // own; returns true if comp itself got a new id. An id comp carries that
+  // is live on another comp came from Copy() and is replaced. Used to
+  // distribute brand-new graphics, such as a paste() or duplicate()'s
+  // resulting comps.
 
   void remove_grid(OverlayComp* comp);
-  // tombstone comp's GraphicId: detach it from compidtable (comp is
-  // actually gone) and flag it deleted(), but keep its gridtable entry.
+  // tombstone the GraphicId of comp and each descendant: detach it from
+  // compidtable (comp is actually gone) and flag it deleted(), but keep
+  // its gridtable entry.
   // Used once a comp is actually gone, such as a delete().
 
   void restore_grid(OverlayComp* comp, uuid_t id, uuid_t selector);
-  // revive the tombstoned GraphicId for id, re-associating it with comp.
-  // Used to undo a delete(); unlike add_grid(), id is never generated here.
+  // revive the tombstoned GraphicId for id, re-associating it with comp,
+  // and the ids comp's descendants carry. Used to undo a delete().
 
   GraphicIdTable* gridtable() { return _gridtable; }
   // return pointer to table of GraphicId's.
@@ -386,6 +389,24 @@ protected:
   // write one command line to link, prefixed with usleep() when
   // link->debug_usec() is set, then restart its ack timer; the caller
   // keeps link alive across the reactor pumping inside write_full()
+
+  boolean add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
+		       unsigned char* owner);
+  // add_grid() for comp alone; a nil owner marks a top-level comp, whose
+  // minted id this session owns and holds selected, and otherwise owner
+  // is the session id a minted descendant's id is recorded under.
+
+  void add_child_grids(OverlayComp* comp, uuid_t owner);
+  // add_one_grid() for every descendant of comp.
+
+public:
+
+  boolean nested_grid(OverlayComp* comp);
+  // true if comp's parent has a grid id: comp's own id is then only a
+  // name, and the lock stays with its top-level ancestor.
+
+  boolean script_comp(OverlayComp* comp, ostream& out);
+  // write the ComTerp expression that rebuilds comp, children included.
 
 };
 

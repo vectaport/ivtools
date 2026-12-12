@@ -142,6 +142,8 @@ void LinkSelection::Reserve() {
       OverlayComp* comp = ((OverlayView*)lastsel->GetView(lt))->GetOverlayComp();
       void* ptr = nil;
       table->find(ptr, (void*)comp);
+      /* a child of a group is locked through the group, not by its own id */
+      if (ptr && ((DrawServ*)unidraw)->nested_grid(comp)) ptr = nil;
       if (ptr) {
 	GraphicId* grid = (GraphicId*)ptr;
 	if (grid->unlocked()) {
@@ -166,6 +168,7 @@ void LinkSelection::Reserve() {
     OverlayComp* comp = view ? view->GetOverlayComp() : nil;
     void* ptr = nil;
     table->find(ptr, (void*)comp);
+    if (ptr && ((DrawServ*)unidraw)->nested_grid(comp)) ptr = nil;
     if (ptr) {
       GraphicId* grid = (GraphicId*)ptr;
 
