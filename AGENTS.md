@@ -155,6 +155,18 @@ capabilities (`comterp_listen`, DrawServ). See `INSTALL` §0.f.
 There is no `make test`. ivtools has **three self-hosted test suites**, all
 written in ComTerp itself.
 
+Run the two graphical suites under `xvfb-run -a`, as CI does, so their windows
+and your pointer and keyboard stay out of each other's way. On macOS, put the
+tree's own wrapper on `PATH` first, from the repo root:
+
+```bash
+export PATH="$PWD/src/scripts:$PATH"
+```
+
+Leave `xvfb-run` off to watch a test, or after changing window or drawing code:
+Xvfb has no window manager, so focus, resize and XQuartz-specific repaint
+behavior only show on a real display.
+
 ### ComTerp unit tests — `src/comterp_/tests/`
 
 `.comt` scripts run from inside a built `comterp`/`comdraw`/`drawserv`, with
@@ -174,10 +186,11 @@ misinvocation — so a misinvoked suite reads as a broken one. On macOS
 `comvalref` is red either way for a platform reason, leaving `info-obj`, `more`
 and `runfile` as the three that visibly change.
 
-Separately, two scripts are red on macOS for platform reasons rather than for
-the behavior they test: `comlint_kw_wildcard`, which shells out to `xvfb-run`
-— XQuartz ships `Xvfb` without that wrapper — and `comvalref`, whose exact
-`strref()` deltas read differently here. Both are green on CI's Ubuntu, and
+Separately, two scripts can be red on macOS for platform reasons rather than for
+the behavior they test: `comlint_kw_wildcard`, which needs `xvfb-run` on `PATH`
+— XQuartz ships `Xvfb` without that wrapper, so add `src/scripts`, which has
+one — and `comvalref`, whose exact `strref()` deltas read differently here
+regardless. Both are green on CI's Ubuntu, and
 TESTING.md's *Platform-Conditional Failures* is the list to discount a local
 red against.
 

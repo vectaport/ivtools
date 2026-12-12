@@ -1,0 +1,115 @@
+#!/bin/sh
+# xvfb-run -- run a command on a private virtual X display.
+#
+# For macOS, where XQuartz ships Xvfb without this wrapper.  Covers the subset
+# of Debian's xvfb-run that this tree uses, so the same command line works in
+# both places.  Exits with the command's own status.
+
+usage="Usage: xvfb-run [-a] [-s server-args] [--] command [args...]
+  -a, --auto-servernum    accepted for compatibility; a free display is always chosen
+  -s, --server-args args  Xvfb arguments (default: -screen 0 1280x1024x24)
+  -h, --help              show this message"
+
+server_args="-screen 0 1280x1024x24"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a|--auto-servernum) shift ;;
+    -s|--server-args)
+      [ $# -ge 2 ] || { echo "xvfb-run: $1 needs a value" >&2; exit 2; }
+      server_args=$2; shift 2 ;;
+    --server-args=*) server_args=${1#*=}; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "xvfb-run: unknown option $1" >&2; echo "$usage" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
+
+xvfb=$(command -v Xvfb) || xvfb=/opt/X11/bin/Xvfb
+[ -x "$xvfb" ] || { echo "xvfb-run: Xvfb not found; install XQuartz" >&2; exit 3; }
+xauth=$(command -v xauth) || xauth=/opt/X11/bin/xauth
+[ -x "$xauth" ] || { echo "xvfb-run: xauth not found; install XQuartz" >&2; exit 3; }
+
+dir=$(mktemp -d "${TMPDIR:-/tmp}/xvfb-run.XXXXXX") || exit 4
+
+# Every local user can open the server's socket, so it admits only clients
+# holding this cookie, kept in the private temp directory.
+key=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+[ ${#key} -eq 32 ] || { echo "xvfb-run: could not make a cookie" >&2; exit 4; }
+: >"$dir/auth"
+pid=
+cleanup() {
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 131' QUIT
+
+# Displays count up from :99, clear of the real one.  The server's own lock file
+# settles a race between concurrent runs: the loser exits and moves on to the
+# next number.  Xvfb's -displayfd would pick a number too, but it turns that
+# locking off and can take over the socket of a display already in use.
+# -noreset keeps the server from resetting whenever the last client exits, as
+# happens between drawmo tests.
+start_server() {
+  "$xauth" -q -f "$dir/auth" add ":$1" . "$key" || return 1
+  # shellcheck disable=SC2086  # server_args is a list of words
+  "$xvfb" ":$1" -auth "$dir/auth" -noreset -nolisten tcp $server_args \
+    >"$dir/log" 2>&1 </dev/null &
+  pid=$!
+  tries=0
+  while [ $tries -lt 100 ]; do
+    kill -0 "$pid" 2>/dev/null || { pid=; return 1; }
+    # The socket alone could be another server's; the lock names its owner.
+    if [ -S "/tmp/.X11-unix/X$1" ] &&
+       [ "$(tr -d ' ' <"/tmp/.X$1-lock" 2>/dev/null)" = "$pid" ]; then
+      return 0
+    fi
+    sleep 0.1
+    tries=$((tries+1))
+  done
+  return 1
+}
+
+num=99
+while :; do
+  if [ ! -e "/tmp/.X$num-lock" ] && [ ! -e "/tmp/.X11-unix/X$num" ]; then
+    start_server $num && break
+    if ! grep -q "already active" "$dir/log"; then
+      echo "xvfb-run: Xvfb did not start" >&2
+      cat "$dir/log" >&2
+      exit 5
+    fi
+  fi
+  num=$((num+1))
+  [ $num -lt 600 ] || { echo "xvfb-run: no free display" >&2; exit 5; }
+done
+
+# The command runs in the background so a signal sent to this wrapper alone,
+# as timeout(1) sends one, reaches it rather than waiting for it to finish.
+# The shell starts a background command with SIGINT and SIGQUIT ignored,
+# beyond the command's power to restore, so both are passed on as SIGTERM.
+# Its stdin is redirected explicitly, or the shell would give it /dev/null.
+exec 3<&0
+DISPLAY=:$num XAUTHORITY="$dir/auth" "$@" <&3 3<&- &
+child=$!
+exec 3<&-
+caught=
+stop() { caught=$1; kill -"$2" "$child" 2>/dev/null; }
+trap 'stop 129 HUP' HUP
+trap 'stop 130 TERM' INT
+trap 'stop 143 TERM' TERM
+trap 'stop 131 TERM' QUIT
+
+# A trap cuts wait short; wait again until the command has really exited.
+while :; do
+  wait "$child"
+  status=$?
+  kill -0 "$child" 2>/dev/null || break
+done
+exit ${caught:-$status}
