@@ -37,9 +37,10 @@ VoidData::VoidData (void* v) {
 
 /*****************************************************************************/
 
-ColorData::ColorData (PSColor* fg, PSColor* bg) {
+ColorData::ColorData (PSColor* fg, PSColor* bg, int fillBg) {
     _fg = fg;
     _bg = bg;
+    _fillBg = fillBg;
 }
 
 /*****************************************************************************/

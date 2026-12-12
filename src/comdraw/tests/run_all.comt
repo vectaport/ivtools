@@ -163,5 +163,13 @@ if(run("./picture.comt")
   :then print("pass: picture\n")
   :else print("FAIL: picture\n");topok=false)
 
+if(run("./colorundo.comt")
+  :then print("pass: colorundo\n")
+  :else print("FAIL: colorundo\n");topok=false)
+
+if(run("./pasteundo.comt")
+  :then print("pass: pasteundo\n")
+  :else print("FAIL: pasteundo\n");topok=false)
+
 print("\nrun_all: %v\n" topok)
 topok

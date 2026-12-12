@@ -76,6 +76,14 @@ public:
     virtual boolean IsA(ClassId);
 
     virtual void SetGraphic(Graphic*);
+
+    void Claim();
+    // count a command that would free this comp if destroyed now.
+    void Disclaim();
+    // drop the count made by Claim().
+    boolean Owned();
+    // true if a parent holds this comp or a command claims it, so that
+    // nothing else may free it.
 protected:
     GraphicComp(Graphic* = nil);
 
@@ -113,6 +121,7 @@ protected:
     static UList* _colors;
     static UList* _fonts;
     static UList* _patterns;
+    int _claims;
 };    
 
 class GraphicComps : public GraphicComp {

@@ -1,0 +1,112 @@
+// src/comdraw/tests/pasteundo.comt -- paste() of a graphic a logged command holds
+//
+// A command that has a graphic out of the document (an undone create or dup,
+// a delete) frees it when the command leaves the history, unless the graphic
+// has another owner by then: a parent, or a second command that also has it
+// out.  Logging any command discards the redo half of the history, and the undo
+// half drops its oldest command past the depth cap (*history, 20), so each test
+// pastes such a graphic and then drives one of those two.
+//
+// export() is the probe: it reads the graphic through its comp.
+//
+// funcs: paste undo redo delete dup group ungroup export parent
+
+ok=true
+each(delete($$select(:all)))
+n0=size(frame())
+
+// --- test 1: paste a graphic whose own create was undone ---
+a=rect(0,0,5,5)
+want=export(a :str :percomp)
+undo()
+b=paste(a)
+update()
+s=export(at(frame() n0) :str :percomp)
+ok=ok&&(b!=nil)&&(size(frame())==n0+1)&&(s==want)
+print("1 a=rect(0,0,5,5);undo();paste(a); export matches (expect true): %v\n" s==want)
+
+// --- test 2: undo() and redo() of that paste ---
+undo()
+ok=ok&&(size(frame())==n0)&&(parent(a)==nil)
+print("2 undo(); size(frame()) (expect %v): %v\n" n0 size(frame()))
+redo()
+s=export(a :str :percomp)
+ok=ok&&(size(frame())==n0+1)&&(s==want)
+print("2 redo(); size(frame()) (expect %v): %v\n" n0+1 size(frame()))
+
+// --- test 3: delete, paste back, undo both, then discard the redo half ---
+delete(a)
+paste(a)
+undo(2)
+c=rect(10,10,20,20)
+update()
+s=export(a :str :percomp)
+ok=ok&&(size(frame())==n0+2)&&(s==want)
+print("3 delete(a);paste(a);undo(2);c=rect(10,10,20,20); export(a) matches (expect true): %v\n" s==want)
+
+// --- test 4: discarding an undone paste leaves the graphic to the delete before it ---
+delete(a)
+paste(a)
+undo()
+d=rect(30,30,40,40)
+undo(2)
+update()
+s=export(a :str :percomp)
+ok=ok&&(parent(a)!=nil)&&(size(frame())==n0+2)&&(s==want)
+print("4 delete(a);paste(a);undo();d=rect(30,30,40,40);undo(2); export(a) matches (expect true): %v\n" s==want)
+
+// --- test 5: the delete of a graphic since pasted back reaches the depth cap ---
+delete(a)
+paste(a)
+for(i=0 i<30 i++ setattr(c :i i))
+update()
+s=export(a :str :percomp)
+ok=ok&&(parent(a)!=nil)&&(s==want)
+print("5 delete(a);paste(a); then 30 setattr() calls; export(a) matches (expect true): %v\n" s==want)
+
+// --- test 6: paste an undone dup ---
+select(a)
+dup()
+e=at(frame() size(frame())-1)
+want=export(e :str :percomp)
+undo()
+n=size(frame())
+paste(e)
+update()
+s=export(e :str :percomp)
+ok=ok&&(size(frame())==n+1)&&(s==want)
+print("6 dup();undo(); paste of the duplicate; export matches (expect true): %v\n" s==want)
+
+// --- test 7: paste an undone group, which is empty ---
+select(a c)
+g=group()
+undo()
+n=size(frame())
+paste(g)
+update()
+ok=ok&&(size(frame())==n+1)&&(parent(g)!=nil)&&(size(g)==0)
+print("7 g=group();undo();paste(g); size(frame()) (expect %v): %v\n" n+1 size(frame()))
+delete(g)
+
+// --- test 8: paste an ungrouped group, then push the ungroup past the cap ---
+select(a c)
+g=group()
+ungroup(g)
+n=size(frame())
+paste(g)
+for(i=0 i<30 i++ setattr(c :i i))
+update()
+ok=ok&&(size(frame())==n+1)&&(parent(g)!=nil)&&(size(g)==0)
+print("8 ungroup(g);paste(g); then 30 setattr() calls; size(frame()) (expect %v): %v\n" n+1 size(frame()))
+
+// --- test 9: the group and its former children are still separately deletable ---
+delete(g)
+delete(a)
+delete(c)
+delete(e)
+update()
+ok=ok&&(size(frame())==n0)
+print("9 delete() of each; size(frame()) (expect %v): %v\n" n0 size(frame()))
+
+print("pasteundo: %v\n" ok)
+ok

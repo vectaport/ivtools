@@ -108,11 +108,13 @@ Command* CutCmd::Copy () {
 void CutCmd::Execute () {
     GetEditor()->GetComponent()->Interpret(this);
     _executed = true;
+    if (_clipboard != nil) _clipboard->Claim();
 }
 
 void CutCmd::Unexecute () {
     GetEditor()->GetComponent()->Uninterpret(this);
     _executed = false;
+    if (_clipboard != nil) _clipboard->Disclaim();
 }
 
 /*****************************************************************************/
@@ -181,11 +183,13 @@ Command* PasteCmd::Copy () {
 void PasteCmd::Execute () {
     GetEditor()->GetComponent()->Interpret(this);
     _executed = true;
+    if (_clipboard != nil) _clipboard->Disclaim();
 }
 
 void PasteCmd::Unexecute () {
     GetEditor()->GetComponent()->Uninterpret(this);
     _executed = false;
+    if (_clipboard != nil) _clipboard->Claim();
 }
 
 boolean PasteCmd::Reversible () {
@@ -270,11 +274,13 @@ Command* DupCmd::Copy () {
 void DupCmd::Execute () {
     GetEditor()->GetComponent()->Interpret(this);
     _executed = true;
+    if (_clipboard != nil) _clipboard->Disclaim();
 }
 
 void DupCmd::Unexecute () {
     GetEditor()->GetComponent()->Uninterpret(this);
     _executed = false;
+    if (_clipboard != nil) _clipboard->Claim();
 }
 
 /*****************************************************************************/
@@ -308,11 +314,13 @@ Command* DeleteCmd::Copy () {
 void DeleteCmd::Execute () {
     GetEditor()->GetComponent()->Interpret(this);
     _executed = true;
+    if (_clipboard != nil) _clipboard->Claim();
 }
 
 void DeleteCmd::Unexecute () {
     GetEditor()->GetComponent()->Uninterpret(this);
     _executed = false;
+    if (_clipboard != nil) _clipboard->Disclaim();
 }
 
 /*****************************************************************************/
