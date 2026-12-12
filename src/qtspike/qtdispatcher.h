@@ -1,0 +1,46 @@
+// A Dispatcher that is a guest of Qt's event loop: file descriptors wait on
+// QSocketNotifiers and timers on QTimers, so IOHandlers run from
+// QApplication::exec() with no select() of their own.
+
+#ifndef qtdispatcher_h
+#define qtdispatcher_h
+
+#include <Dispatch/dispatcher.h>
+#include <map>
+#include <set>
+#include <utility>
+
+class QSocketNotifier;
+class QTimer;
+
+class QtDispatcher : public Dispatcher {
+public:
+    QtDispatcher();
+    virtual ~QtDispatcher();
+
+    virtual void startTimer(long sec, long usec, IOHandler*);
+    virtual void stopTimer(IOHandler*);
+    virtual boolean setReady(int fd, DispatcherMask);
+
+    // count of IOHandler callbacks made, from any loop
+    unsigned long handled() const { return handled_; }
+protected:
+    virtual void attach(int fd, DispatcherMask, IOHandler*);
+    virtual void detach(int fd);
+    virtual boolean dispatch(timeval*);
+    virtual boolean anyReady() const;
+private:
+    void fire(int fd, DispatcherMask);
+    void drain_ready();
+    void post_drain();
+    void expire(QTimer*);
+    void enable(int fd, DispatcherMask, bool);
+
+    std::map<int, QSocketNotifier*> notifiers_[3];
+    std::multimap<IOHandler*, QTimer*> timers_;
+    std::set<std::pair<int, DispatcherMask> > ready_;
+    unsigned long handled_;
+    bool drain_posted_;
+};
+
+#endif

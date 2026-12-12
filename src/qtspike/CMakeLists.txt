@@ -17,10 +17,14 @@ set(INTERVIEWS_SRCS
     monoglyph place polyglyph resource scrbox superpose tile transformer
 )
 set(OS_SRCS listimpl math memory string)
+set(DISPATCH_SRCS dispatcher iohandler)
 
-set(SRCS main.cpp qtcanvas.cpp qtresources.cpp)
+set(SRCS main.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
+endforeach()
+foreach(f ${DISPATCH_SRCS})
+    list(APPEND SRCS ${IVSRC}/Dispatch/${f}.c)
 endforeach()
 foreach(f ${OS_SRCS})
     list(APPEND SRCS ${IVSRC}/OS/${f}.c)

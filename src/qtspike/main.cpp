@@ -143,8 +143,14 @@ private:
     Canvas* canvas_;
 };
 
+int dispatch_test();
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    /* --dispatch-test checks QtDispatcher and exits */
+    if (argc > 1 && QString(argv[1]) == "--dispatch-test") {
+        return dispatch_test();
+    }
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");
     /* --grab file.png renders once and saves it, for checking without a window */
