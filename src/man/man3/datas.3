@@ -7,7 +7,8 @@ for storing common undo information
 .SH DESCRIPTION
 The Unidraw library predefines several Data subclasses for storing
 common undo information: ColorData stores two PSColors (usually
-representing foreground and background colors), while GSData stores a
+representing foreground and background colors) and a background-fill
+setting, while GSData stores a
 complete set of graphics state in a FullGraphic object.  MobilityData
 stores the mobility and graphics state information needed to undo a
 change in mobility. MoveData stores a horizontal and vertical
@@ -15,8 +16,11 @@ distance.  VoidData stores a void pointer as a useful alternative to
 deriving trivially from Data just to store one word of information.
 .SH COLORDATA PUBLIC OPERATIONS
 .TP
-.B "ColorData(PSColor*, PSColor*)"
-Create a ColorData instance, supplying the PSColor objects it stores.
+.B "ColorData(PSColor*, PSColor*, int fillBg)"
+Create a ColorData instance, supplying the PSColor objects it stores
+and the background-fill setting to restore with them, as
+Graphic::BgFilled returns it.  The setting may be UNDEF, as for a
+graphic such as a group that leaves its fill to its children.
 .SH GSDATA PUBLIC OPERATIONS
 .TP
 .B "GSData(Graphic*)"
