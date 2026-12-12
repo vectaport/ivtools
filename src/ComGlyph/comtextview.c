@@ -61,8 +61,7 @@
 using std::cerr;
 using std::cout;
 
-#define XK_MISCELLANY           /* to get the keysym's we need */
-#include <X11/keysymdef.h>
+#include <ivstd/keysyms.h>
 
 // Note: Sun-specific keyboard symbols
 static TE_ViewKeySymInfo default_key_sym_map[] = {

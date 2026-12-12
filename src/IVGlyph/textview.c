@@ -47,8 +47,7 @@
 #include <cstdio>
 #include <string.h>
 
-#define XK_MISCELLANY           /* to get the keysym's we need */
-#include <X11/keysymdef.h>
+#include <ivstd/keysyms.h>
 
 // key maps
 static TE_ViewKeyInfo default_key_map[] = {

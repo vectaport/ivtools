@@ -288,23 +288,18 @@ Fix: most of these read what the public `Event` API already provides
 
 ### E. Key symbols
 
-`Event::keysym()` is public API, but the values it returns are X keysyms,
-and the code that interprets them names those values through X11's own
-headers:
+`Event::keysym()` is public API, and the values it returns are X keysyms.
+That numbering stays the toolkit-independent vocabulary. It is a de facto
+standard beyond X11 — xkbcommon, and with it Wayland, uses the same values —
+so the X11 backend passes keysyms through unchanged, and a Qt backend
+translates `Qt::Key` plus modifiers to those values inside
+`Event::keysym()`.
 
-| File | X11 use |
-|---|---|
-| `ComUnidraw/comeditor.c` | `<X11/keysym.h>`; about 31 `XK_*` constants (arrows, modifiers and others). |
-| `IVGlyph/textview.c` | `<X11/keysymdef.h>` under `XK_MISCELLANY`; about 18 `XK_*` constants in its key map. |
-| `ComGlyph/comtextview.c` | The same pattern as `textview.c`; about 18 `XK_*` constants. |
-| `OverlayUnidraw/ovkit.c` | `<X11/keysym.h>`; 6 `XK_*` constants. |
+The code above InterViews that interprets them (`ComUnidraw/comeditor.c`,
+`IVGlyph/textview.c`, `ComGlyph/comtextview.c`, `OverlayUnidraw/ovkit.c`)
+takes the `XK_*` names from `src/include/ivstd/keysyms.h`, an ivtools-owned
+header with the same names and values as X11's, not from X11's own headers.
 
-Fix: keep X keysym numbering as the toolkit-independent vocabulary. It is
-a de facto standard beyond X11 — xkbcommon, and with it Wayland, uses the
-same values — so the X11 backend passes keysyms through unchanged. Serve
-the constants these files use from an ivtools-owned header, so nothing
-above InterViews includes X11 to get them. A Qt backend translates
-`Qt::Key` plus modifiers to those values inside `Event::keysym()`.
 `Unidraw/editor.c`'s `XkbKeycodeToKeysym(..., 0, 0)` (C above) is not a
 plain `Event::keysym()` call: it always takes the unshifted symbol, while
 `Event::keysym()` picks one by Shift. It needs a public `Event` method that

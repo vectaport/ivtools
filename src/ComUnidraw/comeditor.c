@@ -58,7 +58,7 @@
 
 #include <InterViews/event.h>
 #include <IV-X11/xevent.h>
-#include <X11/keysym.h>       /* XK_Up/Down/Left/Right, modifier keysyms, etc. */
+#include <ivstd/keysyms.h>
 #include <time.h>              /* clock_gettime for the shift-arrow watchdog */
 #include <ctype.h>              /* toupper for keyname()'s shift signaling */
 
