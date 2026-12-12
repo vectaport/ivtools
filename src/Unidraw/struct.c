@@ -61,7 +61,7 @@ void GroupCmd::Init (GraphicComp* dest) {
 }
 
 GroupCmd::~GroupCmd () {
-    if (!_executed) {
+    if (!_executed && _group != nil && !_group->Owned()) {
         delete _group;
     }
 }
@@ -201,6 +201,7 @@ void UngroupCmd::Execute () {
     if (!cb->IsEmpty()) {
         ed->GetComponent()->Interpret(this);
         _executed = true;
+        cb->Claim();
     }
 }
 
@@ -209,6 +210,7 @@ void UngroupCmd::Unexecute () {
     _executed = false;
 
     Clipboard* cb = GetClipboard();
+    cb->Disclaim();
     Iterator i;
 
     for (cb->Last(i); !cb->Done(i); cb->Prev(i)) {

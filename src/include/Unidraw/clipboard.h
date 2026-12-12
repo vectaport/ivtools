@@ -49,6 +49,7 @@ public:
 
     void Clear();
     void DeleteComps();
+    // disclaim, then delete each comp that has no other owner.
 
     void Append(GraphicComp*);
     void Prepend(GraphicComp*);
@@ -70,11 +71,17 @@ public:
 
     virtual Clipboard* Copy();
     virtual Clipboard* DeepCopy();
+
+    void Claim();
+    // claim each comp for the command that has them out of the document.
+    void Disclaim();
+    // drop the claims, if made.
 protected:
     UList* Elem(Iterator);
     GraphicComp* Comp(UList*);
 protected:
     UList* _comps;
+    boolean _claimed;
 };
 
 #include <InterViews/_leave.h>

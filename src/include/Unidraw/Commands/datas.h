@@ -23,7 +23,7 @@
 /*
  * VoidData - stores a void*; its destructor does nothing.
  * MoveData - stores two floating point values for distance moved.
- * ColorData - stores foreground and background colors.
+ * ColorData - stores foreground and background colors and background fill.
  * GSData - stores a complete set of graphics state.
  * MobilityData - stores mobility information.
  */
@@ -60,9 +60,10 @@ public:
 // <a href=../man3.1/datas.h>man page</a>
 class ColorData : public Data {
 public:
-    ColorData(PSColor*, PSColor*);
+    ColorData(PSColor*, PSColor*, int fillBg);
 public:
     PSColor* _fg, *_bg;
+    int _fillBg;
 };
 
 //: graphic state data for command undo

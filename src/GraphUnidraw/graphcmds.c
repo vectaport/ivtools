@@ -290,7 +290,7 @@ void GraphCutCmd::Execute () {
     cb->CopyInit(s);
     index_clipboard(s, cb);
 
-    editor->GetComponent()->Interpret(this);
+    CutCmd::Execute();
 
     Iterator i, j, k;
     Clipboard* globalcb = unidraw->GetCatalog()->GetClipboard();
@@ -328,7 +328,7 @@ void GraphCutCmd::Execute () {
 }
 
 void GraphCutCmd::Unexecute () {
-    GetEditor()->GetComponent()->Uninterpret(this);
+    CutCmd::Unexecute();
     Clipboard* cb = GetClipboard();
     Iterator i;
     for (cb->First(i); !cb->Done(i); cb->Next(i)) {
@@ -342,7 +342,6 @@ void GraphCutCmd::Unexecute () {
 	    delete cmd;
         }
     }
-    _executed = false;
 }
 
 /*****************************************************************************/
@@ -428,8 +427,7 @@ void GraphPasteCmd::Execute () {
 }
 
 void GraphPasteCmd::Unexecute () {
-    GetEditor()->GetComponent()->Uninterpret(this);
-    _executed = false;
+    PasteCmd::Unexecute();
 }
 
 boolean GraphPasteCmd::Reversible () {
@@ -473,7 +471,7 @@ void GraphDupCmd::Execute () {
     cb->CopyInit(s);
     index_clipboard(s, cb);
 
-    editor->GetComponent()->Interpret(this);
+    DupCmd::Execute();
 
     Iterator i, k;
     Clipboard* cmdcb = GetClipboard();
@@ -507,6 +505,5 @@ void GraphDupCmd::Execute () {
 }
 
 void GraphDupCmd::Unexecute () {
-    GetEditor()->GetComponent()->Uninterpret(this);
-    _executed = false;
+    DupCmd::Unexecute();
 }

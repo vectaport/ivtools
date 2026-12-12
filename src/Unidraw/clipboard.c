@@ -37,6 +37,7 @@
 /*****************************************************************************/
 
 Clipboard::Clipboard (GraphicComp* comp) {
+    _claimed = false;
     _comps = new UList;
     if (comp != nil) {
         _comps->Append(new UList(comp));
@@ -89,9 +90,10 @@ void Clipboard::Clear () {
 void Clipboard::DeleteComps () {
     Iterator i;
 
+    Disclaim();
     for (First(i); !Done(i); Next(i)) {
         GraphicComp* comp = GetComp(i);
-        delete comp;
+        if (!comp->Owned()) delete comp;
     }
 }
 
@@ -141,3 +143,25 @@ void Clipboard::Remove (Iterator& i) {
 void Clipboard::Remove (GraphicComp* comp) { _comps->Delete(comp); }
 Clipboard::~Clipboard () { delete _comps; }
 boolean Clipboard::IsEmpty () { return _comps->IsEmpty(); }
+
+void Clipboard::Claim () {
+    Iterator i;
+
+    if (!_claimed) {
+        for (First(i); !Done(i); Next(i)) {
+            GetComp(i)->Claim();
+        }
+        _claimed = true;
+    }
+}
+
+void Clipboard::Disclaim () {
+    Iterator i;
+
+    if (_claimed) {
+        for (First(i); !Done(i); Next(i)) {
+            GetComp(i)->Disclaim();
+        }
+        _claimed = false;
+    }
+}
