@@ -83,7 +83,11 @@ boolean GraphicComp::IsA (ClassId id) {
     return GRAPHIC_COMP == id || Component::IsA(id);
 }
 
-GraphicComp::GraphicComp (Graphic* g) { GraphicComp::SetGraphic(g); }
+GraphicComp::GraphicComp (Graphic* g) {
+    _claims = 0;
+    GraphicComp::SetGraphic(g);
+}
+
 GraphicComp::~GraphicComp () { delete _gr; }
 Graphic* GraphicComp::GetGraphic () { return _gr; }
 
@@ -114,6 +118,13 @@ void GraphicComp::Remove (Iterator&) { }
 
 Mobility GraphicComp::GetMobility () { return Undef; }
 void GraphicComp::SetMobility (Mobility) { }
+
+void GraphicComp::Claim () { ++_claims; }
+void GraphicComp::Disclaim () { --_claims; }
+
+boolean GraphicComp::Owned () {
+    return _claims > 0 || (GetGraphic() != nil && GetParent() != nil);
+}
 
 void GraphicComp::Interpret (Command* cmd) {
     Graphic* gr = GetGraphic();
@@ -154,7 +165,10 @@ void GraphicComp::Interpret (Command* cmd) {
 
         fg = (fg == nil) ? gr->GetFgColor() : fg;
         bg = (bg == nil) ? gr->GetBgColor() : bg;
-        cmd->Store(this, new ColorData(gr->GetFgColor(), gr->GetBgColor()));
+        cmd->Store(
+            this,
+            new ColorData(gr->GetFgColor(), gr->GetBgColor(), gr->BgFilled())
+        );
 	gr->FillBg(bg && !bg->None());
         gr->SetColors(fg, bg);
         Notify();
@@ -248,7 +262,9 @@ void GraphicComp::Uninterpret (Command* cmd) {
         ColorData* cd = (ColorData*) cmd->Recall(this);
 
         if (cd != nil) {
-	    gr->FillBg(!cd->_bg->None());
+            /* a group's own colors may be nil and its fill UNDEF, which
+               leaves both to its children */
+            gr->FillBg(cd->_fillBg);
             gr->SetColors(cd->_fg, cd->_bg);
             Notify();
         }
@@ -423,7 +439,7 @@ GraphicComps::~GraphicComps () {
     while (!Done(i)) {
         comp = GetComp(i);
         Remove(i);
-        delete comp;
+        if (!comp->Owned()) delete comp;
     }
     delete _comps;
 }

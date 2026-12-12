@@ -579,6 +579,7 @@ void FrameUngroupCmd::Execute () {
     if (!cb->IsEmpty()) {
 	ed->GetComponent()->Interpret(this);
         _executed = true;
+        cb->Claim();
     }
 }
 

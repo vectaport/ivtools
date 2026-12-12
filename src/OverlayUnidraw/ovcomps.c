@@ -542,7 +542,7 @@ OverlaysComp::~OverlaysComp () {
     while (!Done(i)) {
         comp = (OverlayComp*) GetComp(i);
         Remove(i);
-        delete comp;
+        if (!comp->Owned()) delete comp;
     }
     delete _comps;
 }

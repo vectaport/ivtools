@@ -1,0 +1,61 @@
+// src/comdraw/tests/colorundo.comt -- undo and redo of colors()
+//
+// A group normally has no colors or background fill of its own and leaves both
+// to its children.  Undoing a color change has to put that state back exactly:
+// a group left with a fill of its own would override the fill of every child.
+// Each step compares the export string, which spells out colors and :fillbg.
+//
+// funcs: colors undo redo select group export
+
+ok=true
+select(:clear)
+colors("Black" "White")
+
+a=rect(0,0,9,9)
+b=rect(20,20,30,30)
+select(a b)
+g=group()
+before=export(g :str :percomp)
+
+// --- test 1: colors() on a group ---
+select(g)
+colors(`Red `White)
+after=export(g :str :percomp)
+ok=ok&&(after!=before)
+print("1 select(g);colors(`Red `White) changes export(g) (expect true): %v\n" after!=before)
+
+// --- test 2: undo() puts back a group with no colors of its own ---
+undo()
+s=export(g :str :percomp)
+ok=ok&&(s==before)
+print("2 undo(); export(g)==before (expect true): %v\n" s==before)
+
+// --- test 3: redo() reapplies the colors ---
+redo()
+s=export(g :str :percomp)
+ok=ok&&(s==after)
+print("3 redo(); export(g)==after (expect true): %v\n" s==after)
+
+// --- test 4: a second undo() matches the first ---
+undo()
+s=export(g :str :percomp)
+ok=ok&&(s==before)
+print("4 undo() again; export(g)==before (expect true): %v\n" s==before)
+
+// --- test 5: an unfilled graphic with a visible background color stays unfilled ---
+c=rect(40,40,50,50 :fillbg 0 :bgcolor "White")
+before=export(c :str :percomp)
+select(c)
+colors(`Red `Blue)
+after=export(c :str :percomp)
+undo()
+s=export(c :str :percomp)
+ok=ok&&(after!=before)&&(s==before)
+print("5 colors(`Red `Blue);undo() on a :fillbg 0 rect; export(c)==before (expect true): %v\n" s==before)
+
+delete(c)
+delete(g)
+select(:clear)
+colors("Black" "White")
+print("colorundo: %v\n" ok)
+ok
