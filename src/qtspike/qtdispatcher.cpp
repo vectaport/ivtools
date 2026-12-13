@@ -3,7 +3,6 @@
 #include <Dispatch/iohandler.h>
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QSocketNotifier>
 #include <QTimer>
@@ -62,7 +61,7 @@ void QtDispatcher::fire(int fd, DispatcherMask mask) {
     case ExceptMask: status = h->exceptionRaised(fd); break;
     default:         status = h->inputReady(fd); break;
     }
-    ++handled_;
+    ran();
     if (status < 0) {
         detach(fd);
     } else if (status > 0) {
@@ -139,11 +138,17 @@ void QtDispatcher::expire(QTimer* t) {
     if (h == nil) return;
     timeval now;
     gettimeofday(&now, nil);
-    ++handled_;
+    ran();
     h->timerExpired(now.tv_sec, now.tv_usec);
 }
 
-// A nested dispatch pumps Qt's loop until some IOHandler runs or the
+// A handler run ends the innermost nested dispatch.
+void QtDispatcher::ran() {
+    ++handled_;
+    if (!waiting_.empty()) waiting_.back()->quit();
+}
+
+// A nested dispatch runs a QEventLoop until some IOHandler runs or the
 // timeout passes; Qt's own events are delivered meanwhile.  dispatch() and
 // dispatch(sec, usec) in the base class both arrive here.
 boolean QtDispatcher::dispatch(timeval* howlong) {
@@ -160,14 +165,14 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
         QCoreApplication::processEvents();
         return handled_ != start;
     }
-    QTimer wake;
-    wake.setSingleShot(true);
-    wake.setTimerType(Qt::PreciseTimer);
-    if (limit > 0) wake.start(int(limit));
-    QElapsedTimer clock;
-    clock.start();
-    while (handled_ == start && (limit < 0 || clock.elapsed() < limit)) {
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
-    }
+    QEventLoop loop;
+    QTimer deadline;
+    deadline.setSingleShot(true);
+    deadline.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+    if (limit > 0) deadline.start(int(limit));
+    waiting_.push_back(&loop);
+    loop.exec();
+    waiting_.pop_back();
     return handled_ != start;
 }

@@ -1,6 +1,6 @@
 /*
- * Qt spike, step 1: a Qt-owned window whose one widget draws an InterViews
- * Glyph tree through the Qt-backed Canvas.
+ * Qt spike: a Qt-owned window whose one widget draws an InterViews Glyph
+ * tree through the Qt-backed Canvas.
  */
 
 #include <InterViews/background.h>
@@ -19,7 +19,7 @@
 #include <QPainter>
 #include <QWidget>
 
-#include "qtcanvasrep.h"
+#include "glyphwidget.h"
 
 /* Paths, strokes, fills, dashes, a curve and a rotated transform. */
 class Shapes : public Glyph {
@@ -101,55 +101,18 @@ static Glyph* make_tree() {
     return new Background(row, paper);
 }
 
-class GlyphWidget : public QWidget {
-public:
-    GlyphWidget(Glyph* g) : glyph_(g) {
-        Resource::ref(glyph_);
-        canvas_ = new Canvas;
-        canvas_->rep()->widget_ = this;
-        Requisition req;
-        glyph_->request(req);
-        resize(
-            int(req.x_requirement().natural() + 0.5f),
-            int(req.y_requirement().natural() + 0.5f)
-        );
-    }
-
-protected:
-    virtual void paintEvent(QPaintEvent*) {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        CanvasRep* rep = canvas_->rep();
-        rep->painter_ = &p;
-        canvas_->psize(width(), height());
-
-        /* as InterViews' Window does: origin at the requisition's alignment */
-        Requisition req;
-        glyph_->request(req);
-        float ax = req.x_requirement().alignment();
-        float ay = req.y_requirement().alignment();
-        Allocation a;
-        a.allot_x(Allotment(ax * canvas_->width(), canvas_->width(), ax));
-        a.allot_y(Allotment(ay * canvas_->height(), canvas_->height(), ay));
-        Extension ext;
-        glyph_->allocate(canvas_, a, ext);
-        glyph_->draw(canvas_, a);
-
-        rep->painter_ = nullptr;
-    }
-
-private:
-    Glyph* glyph_;
-    Canvas* canvas_;
-};
-
 int dispatch_test();
+int event_test();
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     /* --dispatch-test checks QtDispatcher and exits */
     if (argc > 1 && QString(argv[1]) == "--dispatch-test") {
         return dispatch_test();
+    }
+    /* --event-test checks Qt input as InterViews Events and exits */
+    if (argc > 1 && QString(argv[1]) == "--event-test") {
+        return event_test();
     }
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");

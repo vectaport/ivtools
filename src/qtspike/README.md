@@ -12,6 +12,7 @@ cmake --build build
 ./build/qtspike                                              # a window
 QT_QPA_PLATFORM=offscreen ./build/qtspike --grab out.png     # render to a file
 QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatcher
+QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
 ```
 
 ## What is here
@@ -22,7 +23,10 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatche
 | `qtresources.h`, `qtresources.cpp` | `Color`, `Brush`, `Font`, in place of `xcolor.c`, `xbrush.c`, `xfont.c` |
 | `qtdispatcher.h`, `qtdispatcher.cpp` | `Dispatcher` as a guest of Qt's event loop |
 | `dispatchtest.cpp` | `--dispatch-test`: `QtDispatcher` against the `select()` Dispatcher's behavior |
-| `main.cpp` | a `QWidget` hosting a Glyph tree: labels, boxes, glue, paths, a transform |
+| `qteventrep.h`, `qtevent.cpp` | `Event` on Qt input events, in place of `IV-X11/xevent.c` |
+| `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
+| `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
+| `main.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 
 The InterViews layout and glyph sources (`box.c`, `label.c`, `layout.c`,
 and the rest listed in `CMakeLists.txt`) compile unmodified. The backend is
@@ -100,3 +104,70 @@ What it showed:
   ComterpHandler's sockets linked as IOHandlers. ACE-lite is in-tree, so
   either is open. Its reentrancy rule, re-check readiness just before
   dispatching each fd, is what step 4 has to establish for `QtDispatcher`.
+- **A nested wait is a nested `QEventLoop`, quit by whoever delivers.**
+  `processEvents(WaitForMoreEvents)` in a loop looks equivalent and isn't:
+  events Qt has posted don't count as the progress it waits for, so once
+  the condition is met by a posted event it can block in `poll()` with
+  nothing left to wake it. `QtDispatcher::dispatch()` and `Event::read()`
+  each push a `QEventLoop` and the handler run or the queued event quits
+  the innermost one.
+
+## Step 3 findings
+
+`qtevent.cpp` replaces `IV-X11/xevent.c` the way `qtcanvas.cpp` replaces
+`xcanvas.c`: `EventRep` is plain data in `Event`'s own free store, filled
+from a Qt `QMouseEvent`, `QEnterEvent` or `QKeyEvent`. `GlyphWidget` does
+what `Window::target()` does: `Hit` at the pointer, `Glyph::pick()` on the
+tree, the grabber honored for everything but keys. `hit.c` and
+`handler.c` compile unchanged. `--event-test` checks, headless, with
+synthesized Qt events:
+
+- a press and release reach the `Handler` of the glyph under the pointer,
+  and a click on glue reaches none;
+- `pointer_x/y` are points from the bottom-left;
+- a `grab()` on press keeps motion and the release over another glyph;
+- a Unidraw-style drag loop, `do r.read(); while (r.type() != up)`, reads
+  its motions synchronously while the widget repaints inside the loop;
+- keys go to the handler under the last pointer position, with X keysyms:
+  `a`, Shift+`a`, Ctrl+`a` (mapkey `^A`), Return, keypad Enter, F5, Left,
+  `!`, and Shift itself in the `XK_Shift_L..XK_Hyper_R` range
+  `comeditor.c` tests.
+
+What it showed:
+
+- **X's numbering is the vocabulary beyond keysyms too.** `keymask()` is
+  read raw (`comeditor.c` tests `Mod4Mask`), so the Qt rep reports X's
+  modifier and button bits. `ivstd/keysyms.h` has neither those masks nor
+  the modifier keysyms between `XK_Shift_L` and `XK_Hyper_R`; the spike
+  spells them as literals.
+- **Button state is X's before-the-event state.** X's `state` on a press
+  excludes the button pressed and on a release still includes it; Qt's
+  `buttons()` is the after state. `left_is_down()` callers depend on the X
+  reading, so the rep adjusts.
+- **Qt reports one shift level.** For letters both of X's levels follow
+  from the key; for anything else Qt gives only the symbol produced
+  (Shift+1 is `!`, with no `1` beside it). `Event::keysym()` is right
+  either way, since it answers for the current Shift. `editor.c`'s
+  unshifted lookup is not: its public `Event` method (section E) needs
+  platform layout data, from `nativeVirtualKey()` or similar.
+- **`comeditor.c` reads `e.rep()->xevent_.type`.** That reaches into the X
+  rep from above InterViews and won't compile against this one;
+  `e.type() == Event::key` says the same thing.
+- **macOS swaps Control and Command.** Qt's `ControlModifier` is Command
+  unless `AA_MacDontSwapCtrlAndMeta` is set. Which one `control_is_down()`
+  means on a Mac is a decision for the port, not a mapping detail.
+- **Caps Lock state isn't in Qt's modifiers**, so `capslock_is_down()` is
+  always false here.
+- **Synchronous reads work; direct drawing doesn't.** The drag loop runs
+  as written, and its damage repaints inside the loop (3 paints for 3
+  motions at 30ms). But Unidraw's rubberbands draw straight onto the
+  canvas with XOR between events, and a `QPainter` can only paint a widget
+  inside `paintEvent()`. Rubberbands become damage plus repaint, or an
+  overlay: part of B, the double-buffer and damage category.
+- **`Event::read()` here keeps its own queue.** The X version reads through
+  `Session` and `Display`. A full port replaces those too, and the queue
+  moves into the Qt `Display`.
+- **Spike classes must not reuse InterViews class names.** The scope macros
+  rename `Box` to `ivBox` in every file that includes InterViews headers, so
+  a local `Box` silently became a second definition of InterViews' and
+  crashed in `Box::request()`.

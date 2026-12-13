@@ -9,7 +9,9 @@
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 
+class QEventLoop;
 class QSocketNotifier;
 class QTimer;
 
@@ -35,12 +37,14 @@ private:
     void post_drain();
     void expire(QTimer*);
     void enable(int fd, DispatcherMask, bool);
+    void ran();
 
     std::map<int, QSocketNotifier*> notifiers_[3];
     std::multimap<IOHandler*, QTimer*> timers_;
     std::set<std::pair<int, DispatcherMask> > ready_;
     unsigned long handled_;
     bool drain_posted_;
+    std::vector<QEventLoop*> waiting_;
 };
 
 #endif

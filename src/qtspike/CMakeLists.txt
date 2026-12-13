@@ -14,12 +14,13 @@ set(IVSRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # here instead of linking libIV, which carries the X11 Canvas.
 set(INTERVIEWS_SRCS
     adjust align alloctbl background box deck observe geometry glyph hit label layout
-    monoglyph place polyglyph resource scrbox superpose tile transformer
+    handler monoglyph place polyglyph resource scrbox superpose tile transformer
 )
 set(OS_SRCS listimpl math memory string)
 set(DISPATCH_SRCS dispatcher iohandler)
 
-set(SRCS main.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp)
+set(SRCS main.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp
+    qtevent.cpp glyphwidget.cpp eventtest.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
 endforeach()
