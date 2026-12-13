@@ -42,9 +42,9 @@ while(linev1!=nil
    regardless of findings */
 wildcardclean=index(out1 "attrlist(): unrecognized keyword" :substr)==nil
 barearityclean=index(out1 "attrlist(): called with" :substr)==nil
-fixedflagged=index(out1 "select(): unrecognized keyword :notakeyword" :substr)!=nil
+fixedflagged=index(out1 "line(): unrecognized keyword :notakeyword" :substr)!=nil
 ok=ok&&wildcardclean&&barearityclean&&fixedflagged
-print("1 comlint under comdraw on attrlist(:ok ... :ports ... :socks ...)\n    (wildcard docstring, expect no finding), attrlist() (bare call,\n    expect no finding), and select(:all :notakeyword) (fixed docstring,\n    expect a finding): %v %v %v\n\n" wildcardclean barearityclean fixedflagged)
+print("1 comlint under comdraw on attrlist(:ok ... :ports ... :socks ...)\n    (wildcard docstring, expect no finding), attrlist() (bare call,\n    expect no finding), and line(... :notakeyword 1) (fixed docstring,\n    expect a finding): %v %v %v\n\n" wildcardclean barearityclean fixedflagged)
 prev_ok=check_fail(:ok ok)
 
 print("\ncomlint_kw_wildcard: %v\n" ok)

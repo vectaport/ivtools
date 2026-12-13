@@ -40,9 +40,6 @@ class Transformer;
 class Clipboard;
 
 //: base class for graphic construction func's
-// Keywords every graphic-creating command takes, appended to its docstring.
-#define GRAPHIC_KEYS "\n:fgcolor, :bgcolor, :fillbg, :brush, :nonebr, :pattern, :graypat, :nonepat, :font, :transform and :annotation set the new graphic's state; any other :<name> val is kept as its attribute"
-
 class CreateGraphicFunc : public UnidrawFunc {
 public:
     CreateGraphicFunc(ComTerp*,Editor*);
@@ -69,7 +66,7 @@ public:
     CreateRectFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "compview=%s(x0,y0,x1,y1 :brush linepat,width) -- create a rectangle" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0,x1,y1 :brush linepat,width) -- create a rectangle"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":brush linepat,width   set line pattern/width for this graphic",
@@ -87,7 +84,7 @@ public:
     CreateLineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0,x1,y1 :head :tail :arrowscale float) -- create a line" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0,x1,y1 :head :tail :arrowscale float) -- create a line"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":head                  draw an arrowhead at the last point",
@@ -106,7 +103,7 @@ public:
     CreateEllipseFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0,r1,r2) -- create an ellipse" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0,r1,r2) -- create an ellipse"; }
 };
 
 //: text drawing command for comdraw.
@@ -116,7 +113,7 @@ public:
     CreateTextFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "compview=%s(x0,y0 textstr :font name|name,printfont,printsize) -- create a text string" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0 textstr :font name|name,printfont,printsize) -- create a text string"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":font name|name,printfont,printsize   set this text's font by X name, or by [name,printfont,printsize]",
@@ -134,7 +131,7 @@ public:
     CreateMultiLineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "compview=%s(x0,y0[,x1,y1,...] :brush linepat,width :head :tail :arrowscale float) -- create a multiline" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0[,x1,y1,...] :brush linepat,width :head :tail :arrowscale float) -- create a multiline"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":brush linepat,width   set line pattern/width for this graphic",
@@ -155,7 +152,7 @@ public:
     CreateOpenSplineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0[,x1,y1,...] :head :tail :arrowscale float) -- create an open spline" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0[,x1,y1,...] :head :tail :arrowscale float) -- create an open spline"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":head                  draw an arrowhead at the last point",
@@ -174,7 +171,7 @@ public:
     CreatePolygonFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0[,x1,y1,...]) -- create a polygon" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0[,x1,y1,...]) -- create a polygon"; }
 };
 
 //: closed spline drawing command for comdraw.
@@ -184,7 +181,7 @@ public:
     CreateClosedSplineFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() { 
-	return "compview=%s(x0,y0[,x1,y1,...]) -- create a closed spline" GRAPHIC_KEYS; }
+	return "compview=%s(x0,y0[,x1,y1,...]) -- create a closed spline"; }
 };
 
 //: raster creation command for comdraw.
@@ -194,7 +191,7 @@ public:
     CreateRasterFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "compview=%s([xbeg,ybeg,xend,yend] :rgb w,h,pixels :transform a00,a01,a10,a11,a20,a21) -- create a raster spanning inclusive pixel corners xbeg,ybeg to xend,yend; pixels is w*h flat r,g,b values, w*h nested (r,g,b) triples, w*h packed 0xRRGGBB ints, or a packed string(w*h UIntType) of 0xRRGGBB chunks" GRAPHIC_KEYS; }
+	return "compview=%s([xbeg,ybeg,xend,yend] :rgb w,h,pixels :transform a00,a01,a10,a11,a20,a21) -- create a raster spanning inclusive pixel corners xbeg,ybeg to xend,yend; pixels is w*h flat r,g,b values, w*h nested (r,g,b) triples, w*h packed 0xRRGGBB ints, or a packed string(w*h UIntType) of 0xRRGGBB chunks"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":transform a00,a01,a10,a11,a20,a21   explicit 6-element transform, overriding the screen-derived default",
@@ -708,7 +705,7 @@ public:
     virtual boolean post_eval() { return true; }
     // children are evaluated with paste mode held off
     virtual const char* docstring() {
-	return "compview=%s([compview ...] :transform a00,a01,a10,a11,a20,a21) -- create a group graphic from unparented graphics, the form a group exports as" GRAPHIC_KEYS; }
+	return "compview=%s([compview ...] :transform a00,a01,a10,a11,a20,a21) -- create a group graphic from unparented graphics, the form a group exports as"; }
     virtual const char** dockeys() {
 	static const char* keys[] = {
 	    ":transform a00,a01,a10,a11,a20,a21   transform of the group as a whole, identity by default",
