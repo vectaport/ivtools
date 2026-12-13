@@ -19,7 +19,7 @@ set(INTERVIEWS_SRCS
 set(OS_SRCS listimpl math memory string)
 set(DISPATCH_SRCS dispatcher iohandler)
 
-set(SRCS main.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp
+set(SRCS main.cpp tree.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp
     qtevent.cpp glyphwidget.cpp eventtest.cpp reentertest.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)

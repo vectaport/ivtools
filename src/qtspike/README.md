@@ -26,6 +26,13 @@ cmake --build build-asan
 QT_QPA_PLATFORM=offscreen ./build-asan/qtspike --reenter-test
 ```
 
+To compare against the original X11 rendering, with XQuartz or Xvfb, the
+installed `libIV` and Python's PIL:
+
+```bash
+./x11/compare.sh compare.png      # X11 on the left, Qt on the right, at 2x
+```
+
 ## What is here
 
 | File | Role |
@@ -38,7 +45,9 @@ QT_QPA_PLATFORM=offscreen ./build-asan/qtspike --reenter-test
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
-| `main.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
+| `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
+| `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
+| `main.cpp` | the command-line modes |
 
 The InterViews layout and glyph sources (`box.c`, `label.c`, `layout.c`,
 and the rest listed in `CMakeLists.txt`) compile unmodified. The backend is
@@ -231,3 +240,28 @@ the rest held as built.
   `Reader` linked into one class, and ASan reported one's methods reading
   past the other's layout. The same linker trap as the `Box` collision in
   step 3, so each test's classes live in an anonymous namespace.
+
+## Against X11
+
+`x11/compare.sh` draws `tree.cpp`'s Glyph tree with the installed X11
+InterViews under Xvfb, and with the Qt backend offscreen, and sets the
+two side by side. They match by eye: the same layout, the same stroke and
+fill extents, the same dash spacing, and the rotated square turned the
+same way about the same corner. Measured, the box, rectangle, dashed line
+and circle land on the same pixels to within one, the edge of
+antialiasing. What differs:
+
+- **X11 assumes 75 dpi.** Unless the `dpi` attribute is set,
+  `DisplayRep::set_dpi()` makes a point 75/72 of a pixel, so X11 draws
+  everything about 4% larger than the spike's one point per logical
+  pixel. The comparison sets `dpi` to 72. A Qt `Display` has to choose:
+  honor the same attribute and default, so existing documents keep their
+  on-screen size, or take Qt's logical pixel as the point.
+- **Translucent colors are stippled on X11 and blended on Qt.** The
+  circle's 0.6 alpha is a dither pattern on X and a real blend here.
+  Drawings that relied on the stipple's look will render differently.
+- **Text comes from different fonts.** X uses the server's bitmap Times
+  and a scaled Helvetica, Qt the platform's own. The body line is 264
+  pixels wide on X and 256 here, which makes the X window 7 pixels wider,
+  since the line's natural width sets the column. Layouts sized by text
+  shift by that much; nothing else does.
