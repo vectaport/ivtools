@@ -103,6 +103,7 @@ static Glyph* make_tree() {
 
 int dispatch_test();
 int event_test();
+int event_demo(const char* grab);
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -113,6 +114,10 @@ int main(int argc, char** argv) {
     /* --event-test checks Qt input as InterViews Events and exits */
     if (argc > 1 && QString(argv[1]) == "--event-test") {
         return event_test();
+    }
+    /* --event-demo opens a window to click, drag and type in */
+    if (argc > 1 && QString(argv[1]) == "--event-demo") {
+        return event_demo(argc > 2 ? argv[2] : nullptr);
     }
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");

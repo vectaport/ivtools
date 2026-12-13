@@ -13,6 +13,7 @@ cmake --build build
 QT_QPA_PLATFORM=offscreen ./build/qtspike --grab out.png     # render to a file
 QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatcher
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
+./build/qtspike --event-demo                                 # click, drag and type by hand
 ```
 
 ## What is here

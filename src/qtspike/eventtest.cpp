@@ -263,3 +263,176 @@ int event_test() {
     printf("%s\n", failures ? "event test FAILED" : "event test passed");
     return failures ? 1 : 0;
 }
+
+/** --event-demo: the same pieces in a window to try by hand **/
+
+#include <InterViews/brush.h>
+#include <InterViews/font.h>
+
+static void demo_text(Canvas* c, const Font* f, const Color* ink, Coord x, Coord y, const std::string& s) {
+    for (char ch : s) {
+        Coord w = f->width((long)(unsigned char)ch);
+        c->character(f, (long)(unsigned char)ch, w, ink, x, y);
+        x += w;
+    }
+}
+
+/* Click to toggle its color; keys typed over it are shown inside it. */
+class ToggleBox : public Glyph, public Handler {
+public:
+    ToggleBox() : on_(false) {
+        font_ = new Font("Helvetica 12");
+        ink_ = new Color(0.0f, 0.0f, 0.0f);
+        off_ = new Color(0.85f, 0.3f, 0.3f);
+        lit_ = new Color(0.3f, 0.75f, 0.35f);
+        Resource::ref(font_); Resource::ref(ink_); Resource::ref(off_); Resource::ref(lit_);
+        last_ = "click me, or type with the pointer here";
+        /* Event::handle() refs and unrefs its Handler around each event */
+        static_cast<Handler*>(this)->ref();
+    }
+    virtual void request(Requisition& r) const {
+        r.require_x(Requirement(320, 0, 0, 0));
+        r.require_y(Requirement(60, 0, 0, 0));
+    }
+    virtual void allocate(Canvas*, const Allocation& a, Extension& ext) { ext.merge(nil, a); }
+    virtual void draw(Canvas* c, const Allocation& a) const {
+        c->fill_rect(a.left(), a.bottom(), a.right(), a.top(), on_ ? lit_ : off_);
+        demo_text(c, font_, ink_, a.left() + 8, a.bottom() + 24, last_);
+    }
+    virtual void pick(Canvas*, const Allocation& a, int depth, Hit& h) {
+        Coord x = h.left(), y = h.bottom();
+        if (x >= a.left() && x < a.right() && y >= a.bottom() && y < a.top()) {
+            h.target(depth, this, 0, this);
+        }
+    }
+    virtual boolean event(Event& e) {
+        if (e.type() == Event::down) {
+            on_ = !on_;
+            char buf[80];
+            snprintf(buf, sizeof(buf), "%s at (%.0f, %.0f) points",
+                     e.pointer_button() == Event::left ? "left press" :
+                     e.pointer_button() == Event::middle ? "middle press" : "right press",
+                     e.pointer_x(), e.pointer_y());
+            last_ = buf;
+        } else if (e.type() == Event::key) {
+            char text[8];
+            unsigned int n = e.mapkey(text, sizeof(text));
+            char buf[80];
+            snprintf(buf, sizeof(buf), "keysym 0x%lx%s%s%s%s", e.keysym(),
+                     e.shift_is_down() ? " shift" : "", e.control_is_down() ? " control" : "",
+                     e.meta_is_down() ? " meta" : "",
+                     (n == 1 && text[0] >= 0x20 && text[0] < 0x7f) ? (std::string("  '") + text[0] + "'").c_str() : "");
+            last_ = buf;
+        } else {
+            return true;
+        }
+        printf("%s\n", last_.c_str());
+        widget_->canvas()->damage(0, 0, widget_->width(), widget_->height());
+        return true;
+    }
+private:
+    bool on_;
+    std::string last_;
+    const Font* font_;
+    const Color* ink_;
+    const Color* off_;
+    const Color* lit_;
+};
+
+/* Press and drag to rubberband a line; it stays on release.  The drag is a
+ * synchronous Event::read() loop, as in Unidraw's manipulators. */
+class SketchBox : public Glyph, public Handler {
+public:
+    SketchBox() : dragging_(false) {
+        paper_ = new Color(0.97f, 0.97f, 0.92f);
+        ink_ = new Color(0.1f, 0.1f, 0.5f);
+        rubber_ = new Color(0.8f, 0.4f, 0.0f);
+        brush_ = new Brush(2.0);
+        dashed_ = new Brush(0xf0f0, 1.0);
+        Resource::ref(paper_); Resource::ref(ink_); Resource::ref(rubber_);
+        Resource::ref(brush_); Resource::ref(dashed_);
+        static_cast<Handler*>(this)->ref();
+    }
+    virtual void request(Requisition& r) const {
+        r.require_x(Requirement(320, 0, 0, 0));
+        r.require_y(Requirement(200, 0, 0, 0));
+    }
+    virtual void allocate(Canvas*, const Allocation& a, Extension& ext) { ext.merge(nil, a); }
+    virtual void draw(Canvas* c, const Allocation& a) const {
+        c->fill_rect(a.left(), a.bottom(), a.right(), a.top(), paper_);
+        for (auto& l : lines_) c->line(l[0], l[1], l[2], l[3], ink_, brush_);
+        if (dragging_) c->line(x0_, y0_, x1_, y1_, rubber_, dashed_);
+    }
+    virtual void pick(Canvas*, const Allocation& a, int depth, Hit& h) {
+        Coord x = h.left(), y = h.bottom();
+        if (x >= a.left() && x < a.right() && y >= a.bottom() && y < a.top()) {
+            h.target(depth, this, 0, this);
+        }
+    }
+    virtual boolean event(Event& e) {
+        if (e.type() != Event::down) return true;
+        x0_ = x1_ = e.pointer_x();
+        y0_ = y1_ = e.pointer_y();
+        dragging_ = true;
+        int motions = 0;
+        Event r;
+        do {
+            r.read();
+            x1_ = r.pointer_x();
+            y1_ = r.pointer_y();
+            if (r.type() == Event::motion) ++motions;
+            widget_->canvas()->damage(0, 0, widget_->width(), widget_->height());
+        } while (r.type() != Event::up);
+        dragging_ = false;
+        lines_.push_back({x0_, y0_, x1_, y1_});
+        printf("line (%.0f,%.0f)-(%.0f,%.0f) after %d motions read in the drag loop\n",
+               x0_, y0_, x1_, y1_, motions);
+        widget_->canvas()->damage(0, 0, widget_->width(), widget_->height());
+        return true;
+    }
+private:
+    bool dragging_;
+    Coord x0_, y0_, x1_, y1_;
+    std::vector<std::vector<Coord> > lines_;
+    const Color* paper_;
+    const Color* ink_;
+    const Color* rubber_;
+    const Brush* brush_;
+    const Brush* dashed_;
+};
+
+int event_demo(const char* grab) {
+    setvbuf(stdout, nil, _IOLBF, 0);
+    LayoutKit& layout = *LayoutKit::instance();
+    Glyph* root = new Background(
+        layout.margin(layout.vbox(new ToggleBox, layout.vglue(10, 0, 0), new SketchBox), 10),
+        new Color(1.0f, 1.0f, 1.0f));
+    GlyphWidget* w = new GlyphWidget(root);
+    widget_ = w;
+    w->setWindowTitle("qtspike: InterViews Events from Qt input");
+    if (grab != nil) {
+        /* headless smoke run: a click, a key and a drag, then the picture */
+        w->show();
+        w->repaint();
+        int h = w->height();
+        auto at = [&](QEvent::Type t, int x, int y, Qt::MouseButton b, Qt::MouseButtons held) {
+            QPointF p(x, y);
+            QCoreApplication::postEvent(w, new QMouseEvent(t, p, w->mapToGlobal(p), b, held, Qt::NoModifier));
+        };
+        at(QEvent::MouseButtonPress, 60, 40, Qt::LeftButton, Qt::LeftButton);
+        at(QEvent::MouseButtonRelease, 60, 40, Qt::LeftButton, Qt::NoButton);
+        at(QEvent::MouseMove, 60, 40, Qt::NoButton, Qt::NoButton);
+        QCoreApplication::postEvent(w, new QKeyEvent(QEvent::KeyPress, Qt::Key_Q, Qt::ShiftModifier, "Q"));
+        at(QEvent::MouseButtonPress, 60, h - 40, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i) {
+            QTimer::singleShot(30 * i, [=]() { at(QEvent::MouseMove, 60 + 50 * i, h - 40 - 30 * i, Qt::NoButton, Qt::LeftButton); });
+        }
+        QTimer::singleShot(150, [=]() { at(QEvent::MouseButtonRelease, 260, h - 160, Qt::LeftButton, Qt::NoButton); });
+        QEventLoop until;
+        QTimer::singleShot(400, &until, &QEventLoop::quit);
+        until.exec();
+        return w->grab().save(grab) ? 0 : 1;
+    }
+    w->show();
+    return qApp->exec();
+}
