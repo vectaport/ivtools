@@ -13,7 +13,17 @@ cmake --build build
 QT_QPA_PLATFORM=offscreen ./build/qtspike --grab out.png     # render to a file
 QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatcher
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
+QT_QPA_PLATFORM=offscreen ./build/qtspike --reenter-test     # pump and tear down mid-dispatch
 ./build/qtspike --event-demo                                 # click, drag and type by hand
+```
+
+`--reenter-test` means most under AddressSanitizer, which the spike's own
+sources and the InterViews sources it compiles get from one option:
+
+```bash
+cmake -S . -B build-asan -DCMAKE_PREFIX_PATH=/path/to/Qt6 -DQTSPIKE_ASAN=ON
+cmake --build build-asan
+QT_QPA_PLATFORM=offscreen ./build-asan/qtspike --reenter-test
 ```
 
 ## What is here
@@ -27,6 +37,7 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as
 | `qteventrep.h`, `qtevent.cpp` | `Event` on Qt input events, in place of `IV-X11/xevent.c` |
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
+| `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
 | `main.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 
 The InterViews layout and glyph sources (`box.c`, `label.c`, `layout.c`,
@@ -172,3 +183,51 @@ What it showed:
   rename `Box` to `ivBox` in every file that includes InterViews headers, so
   a local `Box` silently became a second definition of InterViews' and
   crashed in `Box::request()`.
+
+## Step 4 findings
+
+Every scenario in `--reenter-test` passes under AddressSanitizer, in three
+runs, alongside the step 2 and 3 suites. Two needed changes to the bridge;
+the rest held as built.
+
+- **A handler that pumps sees its own fd again.** Four bytes on one pipe
+  reached its handler four calls deep, each inside the previous call's
+  nested `dispatch()`. The `select()` Dispatcher does the same, since
+  `notify()` leaves the fd in the mask while calling. Qt doesn't change
+  the invariant comterp already lives by: a handler that can pump has to
+  survive being reentered, as `ComTerpServ`'s `running()` bracket does.
+- **Notifiers survive being torn down inside their own signal.** A handler
+  pumping a nested dispatch had its fd unlinked by another handler, which
+  also detached itself, and a forced `DeferredDelete` flush at that level
+  changed nothing. `deleteLater()` is enough; no notifier graveyard is
+  needed.
+- **Timers are safe to cancel and rearm from a nested dispatch**, because
+  `expire()` takes a timer out of the table before calling its handler.
+- **Posted work needs a context object.** Deleting a `QtDispatcher` with a
+  ready fd queued for its drain left a `QTimer::singleShot` lambda holding
+  a dangling `this`, a use-after-free ASan caught on the next pump. The
+  drain is now tied to a `QObject` the dispatcher owns, so its deletion
+  cancels it. That is the general rule for the port's bridge classes: a
+  lambda capturing `this` gets a context object with the same lifetime.
+- **A window can be deleted under its own handler.** A timer that closed
+  and `deleteLater()`'d the window while a press handler was pumping had
+  it destroyed inside that same handler's next pump, with the widget's
+  `event()` still on the stack. That is safe only because
+  `GlyphWidget::event()` touches no member after `handle()`, and because
+  `Event::handle()` holds a reference to the handler. A Qt `Window` has to
+  keep both: the same "defer my own teardown while I'm on the stack"
+  invariant, now reachable at whatever depth the nesting goes.
+- **Window input has to wake a nested dispatch.** Under X the display
+  connection is one of the Dispatcher's fds, so input ends a nested
+  `dispatch()` the way any handler does. Here input arrives as Qt events,
+  and without help a drag whose release arrived during a timer's
+  150ms pump waited out the whole pump. `GlyphWidget` now calls
+  `QtDispatcher::wake()` for each event it delivers, and the release ends
+  the drag in about 20ms. In a full port the Qt `Display` makes that call.
+- **The wait stack is per thread, not per dispatcher.** Nested
+  `QEventLoop`s stack on the thread, so the stack `wake()` quits is
+  static.
+- **Test classes need file scope too.** Two test files each defining a
+  `Reader` linked into one class, and ASan reported one's methods reading
+  past the other's layout. The same linker trap as the `Box` collision in
+  step 3, so each test's classes live in an anonymous namespace.

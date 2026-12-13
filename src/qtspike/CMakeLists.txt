@@ -20,7 +20,7 @@ set(OS_SRCS listimpl math memory string)
 set(DISPATCH_SRCS dispatcher iohandler)
 
 set(SRCS main.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp
-    qtevent.cpp glyphwidget.cpp eventtest.cpp)
+    qtevent.cpp glyphwidget.cpp eventtest.cpp reentertest.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
 endforeach()
@@ -38,3 +38,11 @@ target_include_directories(qtspike PRIVATE ${IVSRC}/include ${IVSRC}/include/ivs
 target_compile_definitions(qtspike PRIVATE cplusplus_2_1)
 target_compile_options(qtspike PRIVATE -Wno-deprecated-register -Wno-write-strings)
 target_link_libraries(qtspike PRIVATE Qt6::Widgets)
+
+# -DQTSPIKE_ASAN=ON builds the spike and the InterViews sources it compiles
+# with AddressSanitizer; Qt itself stays uninstrumented.
+option(QTSPIKE_ASAN "Build with AddressSanitizer" OFF)
+if(QTSPIKE_ASAN)
+    target_compile_options(qtspike PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+    target_link_options(qtspike PRIVATE -fsanitize=address)
+endif()

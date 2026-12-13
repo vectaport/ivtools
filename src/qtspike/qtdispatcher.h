@@ -12,6 +12,7 @@
 #include <vector>
 
 class QEventLoop;
+class QObject;
 class QSocketNotifier;
 class QTimer;
 
@@ -26,6 +27,10 @@ public:
 
     // count of IOHandler callbacks made, from any loop
     unsigned long handled() const { return handled_; }
+
+    // Window input counts as activity, as X's display fd does: it ends the
+    // innermost nested dispatch.
+    static void wake();
 protected:
     virtual void attach(int fd, DispatcherMask, IOHandler*);
     virtual void detach(int fd);
@@ -44,7 +49,11 @@ private:
     std::set<std::pair<int, DispatcherMask> > ready_;
     unsigned long handled_;
     bool drain_posted_;
-    std::vector<QEventLoop*> waiting_;
+    QObject* context_;
+
+    // Nested loops are per thread, not per dispatcher.
+    static std::vector<QEventLoop*> waiting_;
+    static unsigned long activity_;
 };
 
 #endif

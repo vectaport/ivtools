@@ -17,13 +17,18 @@ static QSocketNotifier::Type notifier_type(Dispatcher::DispatcherMask mask) {
     }
 }
 
-QtDispatcher::QtDispatcher() : handled_(0), drain_posted_(false) { }
+std::vector<QEventLoop*> QtDispatcher::waiting_;
+unsigned long QtDispatcher::activity_ = 0;
+
+// Posted work is tied to context_, so deleting the dispatcher cancels it.
+QtDispatcher::QtDispatcher() : handled_(0), drain_posted_(false), context_(new QObject) { }
 
 QtDispatcher::~QtDispatcher() {
     for (int m = 0; m < 3; ++m) {
         for (auto& p : notifiers_[m]) delete p.second;
     }
     for (auto& p : timers_) delete p.second;
+    delete context_;
 }
 
 // The base tables stay the record of who handles what; the notifier only
@@ -91,7 +96,7 @@ boolean QtDispatcher::anyReady() const { return !ready_.empty(); }
 void QtDispatcher::post_drain() {
     if (drain_posted_) return;
     drain_posted_ = true;
-    QTimer::singleShot(0, [this]() { drain_ready(); });
+    QTimer::singleShot(0, context_, [this]() { drain_ready(); });
 }
 
 void QtDispatcher::drain_ready() {
@@ -145,6 +150,11 @@ void QtDispatcher::expire(QTimer* t) {
 // A handler run ends the innermost nested dispatch.
 void QtDispatcher::ran() {
     ++handled_;
+    wake();
+}
+
+void QtDispatcher::wake() {
+    ++activity_;
     if (!waiting_.empty()) waiting_.back()->quit();
 }
 
@@ -152,7 +162,7 @@ void QtDispatcher::ran() {
 // timeout passes; Qt's own events are delivered meanwhile.  dispatch() and
 // dispatch(sec, usec) in the base class both arrive here.
 boolean QtDispatcher::dispatch(timeval* howlong) {
-    unsigned long start = handled_;
+    unsigned long start = activity_;
     if (anyReady()) {
         drain_ready();
         return true;
@@ -163,7 +173,7 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
     }
     if (limit == 0) {
         QCoreApplication::processEvents();
-        return handled_ != start;
+        return activity_ != start;
     }
     QEventLoop loop;
     QTimer deadline;
@@ -174,5 +184,5 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
     waiting_.push_back(&loop);
     loop.exec();
     waiting_.pop_back();
-    return handled_ != start;
+    return activity_ != start;
 }

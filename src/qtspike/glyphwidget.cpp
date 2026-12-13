@@ -9,6 +9,7 @@
 #include <QPainter>
 
 #include "qtcanvasrep.h"
+#include "qtdispatcher.h"
 
 GlyphWidget::GlyphWidget(Glyph* g)
     : glyph_(g), allocated_w_(-1), allocated_h_(-1), last_px_(0), last_py_(0), paints_(0)
@@ -74,7 +75,8 @@ Handler* GlyphWidget::target(const Event& e) {
 }
 
 /* While an Event::read() is waiting, input goes to its queue instead of
- * being handled here. */
+ * being handled here.  The handler can delete this widget from a nested
+ * pump, so nothing after handle() touches a member. */
 bool GlyphWidget::event(QEvent* qe) {
     Event e;
     if (!qt_event_from(e, qe, this, last_px_, last_py_)) return QWidget::event(qe);
@@ -88,5 +90,6 @@ bool GlyphWidget::event(QEvent* qe) {
     } else {
         e.handle();
     }
+    QtDispatcher::wake();
     return true;
 }

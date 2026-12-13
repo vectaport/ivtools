@@ -104,6 +104,7 @@ static Glyph* make_tree() {
 int dispatch_test();
 int event_test();
 int event_demo(const char* grab);
+int reenter_test();
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -118,6 +119,10 @@ int main(int argc, char** argv) {
     /* --event-demo opens a window to click, drag and type in */
     if (argc > 1 && QString(argv[1]) == "--event-demo") {
         return event_demo(argc > 2 ? argv[2] : nullptr);
+    }
+    /* --reenter-test pumps and tears down the bridge from its own callbacks */
+    if (argc > 1 && QString(argv[1]) == "--reenter-test") {
+        return reenter_test();
     }
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");
