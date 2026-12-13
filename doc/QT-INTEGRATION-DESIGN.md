@@ -117,10 +117,10 @@ favored:** Qt owns the top-level window, which means Qt owns native input
 delivery for both newly written chrome and the embedded legacy-`Canvas`
 region. For any of that input to arrive anywhere, `QApplication::exec()`
 has to be the outer loop. `Dispatcher` becomes the guest, spliced in the
-mirror image of the `ComTerpIOHandler` pattern: wrap `Dispatcher`'s fd set
-in `QSocketNotifier`(s) and call into `Dispatcher::dispatch()` (or a
-non-blocking/single-pass variant, if one exists or needs to be added) from
-the notifier callback.
+mirror image of the `ComTerpIOHandler` pattern: a `Dispatcher` subclass
+wraps each linked fd in a `QSocketNotifier` and each timer in a `QTimer`,
+and those call the `IOHandler`s directly (see the answers at the end of
+this section).
 
 One more piece of work this reframing surfaces: input landing on the
 embedded legacy-`Canvas` `QWidget` needs translating from `QEvent` into
@@ -192,24 +192,108 @@ That should be verified at the point each new bridge class is designed, the
 same way `running()` verifies it for `ComTerpServ` today, not discovered
 reactively per crash the way the last two instances were.
 
-**Open questions to resolve when this work starts:**
-- Does `Dispatcher` have (or need) a non-blocking/single-pass entry point
-  safe to call from inside a `QSocketNotifier` callback, given its normal
-  mode is presumably a blocking `select`/`poll` loop? Needs to be checked
-  against the actual `Dispatch/dispatcher.c` implementation.
-- Which fd(s) does `Dispatcher` actually track that would need
-  `QSocketNotifier` wrappers (X11 connection, comterp's own spliced-in fds,
-  anything else registered via `link()`)?
-- The `QEvent`→InterViews-`Event` translation for the embedded
-  legacy-`Canvas` region: scope it against `Window::receive(const Event&)`
-  and `Window::target(const Event&)` (`src/include/InterViews/window.h`)
-  once this work starts.
-- Audit every new bridge/handler class introduced by this splice (the
-  `Dispatcher`↔`QSocketNotifier` adapter, any Qt-side analog of
-  `ComterpHandler`) for the same reentrant-teardown invariant `running()`
-  established for `ComTerpServ`, given nesting depth is now unbounded.
+**The open questions, as the spike in `src/qtspike` answered them.**
+Its `README.md` has the detail and the tests behind each answer.
 
-Not resolved here. Revisit when the Qt work actually begins.
+**Does `Dispatcher` need a single-pass entry point safe to call from a
+`QSocketNotifier` callback?** No. The splice runs the other way round:
+nothing calls `Dispatcher::dispatch()` from a notifier. A `QtDispatcher`
+subclass is installed with `Dispatcher::instance(Dispatcher*)`, and its
+notifiers and `QTimer`s call the `IOHandler`s directly. `dispatcher.c` and
+`iohandler.c` compile unmodified, because the virtuals Stanford left
+(`attach`/`detach`, `startTimer`/`stopTimer`, `setReady`/`anyReady` and
+the protected `dispatch(timeval*)`) are enough. Both public `dispatch()`
+overloads land in `dispatch(timeval*)`. Overriding it makes a nested
+dispatch, the kind `update()` and `Session::read()` do, into a nested
+`QEventLoop`. That loop ends when a handler runs, when window input
+arrives, or when the timeout passes. A zero timeout is a single
+`processEvents()`. Two things don't carry over directly:
+
+- **A handler that returns >0 needs a ready set of its own.** Its fd has
+  to stop being polled until the handler returns 0, and the base class's
+  `FdMask` is private to `dispatcher.c`.
+- **`startChild()`/`SIGCHLD` isn't covered.** The base class catches
+  `SIGCHLD` only around its own `select()`, which no longer runs.
+
+**Which fds need `QSocketNotifier` wrappers?** Whatever is passed to
+`link()`, with no wrapper per source. `attach()` is virtual, so comterp's
+spliced stdin and any socket an `IOHandler` serves get a notifier
+automatically.
+
+The X11 connection drops out entirely. Qt owns the window-system
+connection, and input arrives as Qt events, so the widget host calls
+`QtDispatcher::wake()` for each event it delivers. That stands in for the
+display fd, whose readiness under X ends a nested dispatch.
+
+The fds that remain a question are the ones not on `Dispatcher` at all:
+
+- **The ACE-lite reactor's.** comdraw, graphdraw and flipbook forward
+  through `AceDispatcher` to it.
+- **The fds ComTerp and DrawServ poll themselves**, by calling
+  `reactor->handle_events()` directly.
+
+In a Qt build the reactor has to become a guest too. That means either a
+notifier per fd inside `ACE-lite/reactor.c`, or `ComterpHandler`'s sockets
+linked as `IOHandler`s under `QtDispatcher`. That choice is what actually
+decides whether `update()` goes from two mechanisms to one. The spike
+doesn't exercise it.
+
+**Scoping the `QEvent`→`Event` translation against `Window::receive()`
+and `Window::target()`.** Done, and it ports directly. The widget host
+does what `Window::target()` does: it runs `Hit` at the pointer and
+`Glyph::pick()` on the tree, and honors the grabber for everything but
+keys. `hit.c` and `handler.c` compile unchanged. `EventRep` is plain data
+that keeps X's conventions above it:
+
+- **Keysyms:** the values are X keysyms (section 4, E).
+- **Modifier and button masks:** X's bits, because `keymask()` is read
+  raw. `comeditor.c` tests `Mod4Mask`.
+- **Button state:** X's before-the-event reading, which `left_is_down()`
+  callers rely on.
+
+So the X numbering is part of the public `Event` API, not just its
+keysyms, and `ivstd/keysyms.h` should gain the masks and the modifier
+keysyms between `XK_Shift_L` and `XK_Hyper_R`.
+
+A synchronous `Event::read()` loop works and repaints inside the loop. It
+needs a queue the widget feeds while a reader waits, and in a full port
+that queue belongs in a Qt `Display`.
+
+What the public API still lacks:
+
+- **The unshifted lookup `editor.c` needs.** Qt reports one shift level,
+  so this takes platform layout data (section 4, E).
+- **Caps Lock state.** Qt's modifiers don't carry it.
+- **What `control_is_down()` means on a Mac.** Qt swaps Control and
+  Command unless told not to. That is a decision for the port, not a
+  mapping detail.
+
+**Auditing the bridge classes for the reentrant-teardown invariant.**
+Done for `QtDispatcher` and the widget host, under AddressSanitizer, by
+`--reenter-test`. That test pumps nested dispatches from inside fd, timer
+and window handlers, and tears each piece down while a caller is still on
+the stack. What it established:
+
+- **A handler that pumps sees its own fd again,** as it does under
+  `select()`. The `running()` discipline stays each handler's own job; Qt
+  doesn't take it over.
+- **A notifier can be deleted inside its own signal.** `deleteLater()` is
+  enough, even with deferred deletes forced at the nested level.
+- **Timers can be cancelled and rearmed from a nested dispatch,** because
+  a timer leaves the table before its handler runs.
+- **Posted work needs a context object whose lifetime matches its
+  owner's.** A posted lambda that captured a since-deleted dispatcher was
+  the one use-after-free the audit found.
+- **A window can be destroyed under its own `event()`, at any depth.** A
+  `deleteLater()` posted from a nested pump runs inside a later nested
+  pump. So the host touches nothing after `handle()`, and
+  `Event::handle()` holds a reference to the handler for the call.
+- **The stack of nested waits belongs to the thread,** not to any one
+  dispatcher.
+
+Not yet audited, because neither exists yet: a Qt-side analog of
+`ComterpHandler`, and the ACE-lite reactor as a guest. Each gets the same
+treatment, with `--reenter-test` as the template, when it is built.
 
 ## 4. Where X11 reaches above InterViews
 
@@ -304,6 +388,73 @@ header with the same names and values as X11's, not from X11's own headers.
 plain `Event::keysym()` call: it always takes the unshifted symbol, while
 `Event::keysym()` picks one by Shift. It needs a public `Event` method that
 keeps the unshifted lookup.
+
+### What the Qt side asks of A and B
+
+The spike gives B a second backend to design against. A it touches only
+from outside, since rasters were out of its scope.
+
+**B. Drawing has to be valid outside a repaint.** A `QPainter` can paint
+a widget only inside `paintEvent()`. In the spike, a `Canvas` call made at
+any other time is dropped. Unidraw's direct drawing needs it:
+
+- **Rubberbands** draw straight onto the canvas with XOR between events.
+- **The 2.6 `Painter`** draws whenever it is called. dclock, for one,
+  draws its digits from a timer.
+
+So B's central addition isn't a way to swap two X drawables. It is a back
+buffer owned by the canvas, which drawing calls target at any time, plus
+a damage call that presents it. That is a `Pixmap` under X, where
+`drawbuffer_`/`copybuffer_` already have this shape, and a `QImage` or
+`QPixmap` under Qt, copied to the widget in `paintEvent()`. Qt already
+double-buffers every widget, so the Qt side never chooses between front
+and back buffers. That makes `front_buffer()`/`back_buffer()` X-side
+detail rather than interface.
+
+The rest of B maps directly:
+
+- **Region damage** is `update(QRect)`.
+- **`damage_`** is a rectangle the rep keeps.
+- **`start_repair()`/`finish_repair()`** bracket the paint.
+
+Rubberbands become damage plus repaint, or an overlay. XOR through
+`QPainter`'s raster operations on an image is a possibility the spike
+hasn't tried.
+
+**What of `CanvasRep` is X-specific.** The Qt rep needed only the
+widget, the active painter, the pixel size and points per pixel, a
+transformer stack, the current path, and a clip stack. Everything else in
+`xcanvas.h` is X detail that stays inside `IV-X11`:
+
+- `GC`s;
+- `XDrawable`s;
+- `Region`s;
+- the stipple `Pixmap`;
+- the pixel value;
+- the `XFontStruct`;
+- the text and path render buffers.
+
+**A. The raster interface should hand over an image, not pixels to
+push.** Nothing here was built, but the Qt side's shape is clear enough to
+design against:
+
+- **The pixel store is a `QImage`** in `Format_ARGB32_Premultiplied` or
+  `Format_RGB32`, owned by the raster. Pixel access is direct memory,
+  with no `XGetImage` round trip to cache against.
+- **`QPainter::drawImage()` replaces `ovpainter.c`'s per-pixel loops.**
+  With a transform and a clip path, it does the scaled and rotated drawing
+  those loops do, and its polygon clipping replaces
+  `XPolygonRegion`/`XIntersectRegion`.
+- **`flush()`/`flushrect()` become damage** on the canvas that shows the
+  raster, with no server pixmap to update.
+- **The PseudoColor colormap code has no Qt counterpart** and goes behind
+  the interface's X11 side, or away.
+
+So A's interface wants three things from each backend:
+
+- an image it can read and write;
+- a "draw this raster with this transform and clip" call;
+- a "this rectangle changed" call.
 
 ### Outside the port
 
