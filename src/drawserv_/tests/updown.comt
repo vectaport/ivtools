@@ -3027,6 +3027,42 @@ pastegroup_test=func(
   if(ok && !late :then print("pastegroup: FAIL a late-joining node did not receive the groups whole\n" :err));
   ok=ok && late;
 
+  /* --- a local create carrying a deleted graphic's id, as a pasted copy
+     of it does, gets an id of its own: the tombstone stays dead --- */
+  remote(sock1 "x=rect(200,10,240,40)");
+  xid=remote(sock1 "x.grid");
+  xsid=remote(sock1 "x.sid");
+  cnt=0;
+  while(ok && remote(sock2 print("grid(%c%s%c).grid" 34 xid 34 :str))!=xid && cnt<timeout usleep(poll_usec);cnt++);
+  remote(sock1 "select(x)");
+  remote(sock1 "delete(x)");
+  delbefore=remote(sock1 "size(grid(:del))");
+  remote(sock1 print("y=rect(200,50,240,80 :grid %c%s%c :sid %c%s%c)" 34 xid 34 34 xsid 34 :str));
+  yid=remote(sock1 "y.grid");
+  cnt=0;
+  while(ok && remote(sock2 print("grid(%c%s%c).grid" 34 yid 34 :str))!=yid && cnt<timeout usleep(poll_usec);cnt++);
+  fresh=ok && type(yid)==`StringType && yid!=xid &&
+    remote(sock1 "size(grid(:del))")==delbefore &&
+    remote(sock2 print("grid(%c%s%c).grid" 34 yid 34 :str))==yid &&
+    remote(sock2 print("grid(%c%s%c).grid" 34 xid 34 :str))!=xid;
+  print("pastegroup: a create carrying a tombstoned id gets its own = %v\n" fresh :err);
+  if(ok && !fresh :then print("pastegroup: FAIL a local create revived a deleted graphic's id\n" :err));
+  ok=ok && fresh;
+
+  /* --- a :readonly child still crosses: a file save leaves it out, a
+     peer needs every child that has an id --- */
+  remote(sock1 "h=picture(rect(260,10,300,40 :readonly 1) ellipse(280,80,15,15))");
+  hid=remote(sock1 "h.grid");
+  roid=remote(sock1 "at(h 0).grid");
+  cnt=0;
+  while(ok && remote(sock2 print("grid(%c%s%c).grid" 34 hid 34 :str))!=hid && cnt<timeout usleep(poll_usec);cnt++);
+  rokept=ok && type(roid)==`StringType &&
+    remote(sock2 print("size(grid(%c%s%c))" 34 hid 34 :str))==2 &&
+    remote(sock2 print("at(grid(%c%s%c) 0).grid" 34 hid 34 :str))==roid;
+  print("pastegroup: ds2 has the group's :readonly child = %v\n" rokept :err);
+  if(ok && !rokept :then print("pastegroup: FAIL a :readonly child was left out of the group\n" :err));
+  ok=ok && rokept;
+
   /* --- tear all down --- */
   if(sock3 :then remote(sock3 "exit" :nowait);close(sock3));
   remote(sock1 "exit" :nowait);close(sock1);

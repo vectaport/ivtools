@@ -75,6 +75,7 @@ using std::cerr;
 /*****************************************************************************/
 
 boolean OverlayScript::_ptlist_parens = true;
+boolean OverlayScript::_readonly_children = false;
 char* OverlayScript::_format = NULL;
 
 ClassId OverlayScript::GetClassId () { return OVERLAY_SCRIPT; }
@@ -1073,7 +1074,7 @@ boolean OverlaysScript::Definition (ostream& out) {
 	      AttributeValue* av = al->find(readonly_symval);
 	      if (av) readonly = av->is_true();
 	    }
-	    if (!readonly) {
+	    if (!readonly || readonly_children()) {
 	      if (outflag) out << "\n";
 	      Indent(out);
 	      status = sv->Definition(out);
