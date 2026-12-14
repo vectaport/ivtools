@@ -19,11 +19,16 @@ set(INTERVIEWS_SRCS
 )
 set(OS_SRCS file host listimpl math memory string ustring)
 set(DISPATCH_SRCS dispatcher iohandler)
+set(IV2_6_SRCS interactor painter scene sensor shape tform2_6 world)
 
 # the Qt backend: what libIV's IV-X11 directory supplies on X11
-set(SRCS qtcanvas.cpp qtresources.cpp qtdispatcher.cpp qtevent.cpp qtwindow.cpp qtcursor.cpp)
+set(SRCS qtcanvas.cpp qtresources.cpp qtdispatcher.cpp qtevent.cpp qtwindow.cpp qtcursor.cpp
+    qtpattern.cpp qtpainter.cpp qtinter.cpp qtevent2_6.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
+endforeach()
+foreach(f ${IV2_6_SRCS})
+    list(APPEND SRCS ${IVSRC}/IV-2_6/${f}.c)
 endforeach()
 foreach(f ${DISPATCH_SRCS})
     list(APPEND SRCS ${IVSRC}/Dispatch/${f}.c)
@@ -47,6 +52,19 @@ target_link_libraries(ivqt PUBLIC Qt6::Widgets)
 add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
     reentertest.cpp)
 target_link_libraries(qtspike PRIVATE ivqt)
+
+# dclock, its sources unmodified, on the 2.6 Interactor and Painter
+set(DCLOCK_SRCS clocktime data dclock dface digit segment)
+set(DCLOCK_FILES)
+foreach(f ${DCLOCK_SRCS})
+    list(APPEND DCLOCK_FILES ${IVSRC}/dclock/${f}.c)
+endforeach()
+set_source_files_properties(${DCLOCK_FILES} PROPERTIES LANGUAGE CXX)
+add_executable(dclock ${DCLOCK_FILES})
+target_link_libraries(dclock PRIVATE ivqt)
+# what imake's Use_2_6() adds
+target_include_directories(dclock PRIVATE ${IVSRC}/include/IV-2_6)
+target_compile_definitions(dclock PRIVATE iv2_6_compatible)
 
 # x11/xtree.cpp, unmodified: Session, ApplicationWindow and run_window on Qt
 add_executable(ivtree x11/xtree.cpp tree.cpp)

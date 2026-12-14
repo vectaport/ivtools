@@ -15,6 +15,16 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatche
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
 QT_QPA_PLATFORM=offscreen ./build/qtspike --reenter-test     # pump and tear down mid-dispatch
 ./build/qtspike --event-demo                                 # click, drag and type by hand
+./build/ivtree                                               # x11/xtree.cpp, unmodified, on Qt
+./build/dclock                                               # src/dclock, unmodified, on Qt
+```
+
+Programs with their own `main()` have no grab mode, so the Qt backend
+reads two hooks from the environment:
+
+```bash
+IVQT_GRAB=out.png IVQT_GRAB_MS=3000 QT_QPA_PLATFORM=offscreen ./build/dclock  # capture after 3s, exit
+IVQT_KEYS=q IVQT_KEYS_MS=1500 QT_QPA_PLATFORM=offscreen ./build/dclock        # type q after 1.5s
 ```
 
 `--reenter-test` means most under AddressSanitizer, which the spike's own
@@ -30,7 +40,8 @@ To compare against the original X11 rendering, with XQuartz or Xvfb, the
 installed `libIV` and Python's PIL:
 
 ```bash
-./x11/compare.sh compare.png      # X11 on the left, Qt on the right, at 2x
+./x11/compare.sh compare.png              # X11 on the left, Qt on the right, at 2x
+./x11/compare-dclock.sh compare-dclock.png  # the installed X11 dclock beside the Qt one
 ```
 
 ## What is here
@@ -48,6 +59,20 @@ installed `libIV` and Python's PIL:
 | `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 | `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
 | `main.cpp` | the command-line modes |
+| `qtwindowrep.h`, `qtwindow.cpp` | `Display` and the `Window` hierarchy on `QWidget`, in place of `IV-X11/xwindow.c` |
+| `qtcursorrep.h`, `qtcursor.cpp` | `Cursor` as a `Qt::CursorShape`, in place of `xcursor.c` |
+| `qtpatternrep.h`, `qtpattern.cpp` | the 2.6 `Pattern` stipple, in place of `IV-2_6/xpattern.c` |
+| `qtpainter.cpp` | the 2.6 `Painter` on a canvas's back buffer, in place of `IV-2_6/xpainter.c` |
+| `qtinter.cpp` | 2.6 `Interactor`, `World` and `Scene` windowing, in place of `IV-2_6/xinter.c`, which it follows function for function |
+| `qtevent2_6.cpp` | `Sensor` matching and the 2.6 `Event` fields, in place of `IV-2_6/xevent2_6.c` |
+| `x11/compare-dclock.sh` | the installed X11 dclock under Xvfb beside the Qt one |
+
+`CMakeLists.txt` builds the backend and the InterViews sources into one
+library, `ivqt`, and links three programs against it: `qtspike`, `ivtree`
+from `x11/xtree.cpp`, and `dclock` from `src/dclock`'s own sources. The
+last two compile without a line changed. `InterViews/session.c` and
+`style.c` and the 2.6 `interactor.c`, `world.c`, `scene.c`, `sensor.c`,
+`shape.c`, `painter.c` and `tform2_6.c` compile unmodified too.
 
 The InterViews layout and glyph sources (`box.c`, `label.c`, `layout.c`,
 and the rest listed in `CMakeLists.txt`) compile unmodified. The backend is
@@ -265,3 +290,53 @@ antialiasing. What differs:
   pixels wide on X and 256 here, which makes the X window 7 pixels wider,
   since the line's natural width sets the column. Layouts sized by text
   shift by that much; nothing else does.
+
+## Step 5 findings
+
+dclock runs on Qt from its unmodified sources, through `World`,
+`Interactor`, `Sensor`, the 2.6 `Painter` and `Session`'s own loop. Its
+digits fade in through the stipple patterns, AM/PM, the date and the
+border line draw, and `q` quits it. Beside the installed X11 dclock under
+Xvfb, the faces match by eye. `ivtree`, `xtree.cpp` built against the Qt
+backend, renders pixel for pixel what `qtspike --grab` does. All of it,
+and the three earlier suites, run clean under AddressSanitizer.
+
+- **`session.c` needs only an fd and a queue from the `Display`.** The X
+  connection's role passes to a pipe: the window widgets queue every event
+  on the `Display` and write a byte, and `Session` links the read end like
+  any fd. With that, `Session::run()`, `read()` with a timeout and
+  `handle_display_input()` work unchanged, including dclock's
+  `Read(0, fade, e)` between fade steps. `Display::open()` installs
+  `QtDispatcher`, since `Session`'s loop is a `Dispatcher` loop.
+- **Window events become Events, as on X.** A resize, an exposure and the
+  close box are queued like input and reach `Window::receive()` from
+  `Display::get()`, which is also where damage is repaired. The 3.1 path
+  keeps X's order: configure, then expose, then repair on the next read.
+- **Drawing outside a paint needs a back buffer.** The 2.6 `Painter`
+  draws whenever it is called, from a timer, between fade steps. Each
+  bound `Window`'s canvas keeps its pixels in a `QImage`; painters draw
+  there and ask the widget to update, and `paintEvent()` only copies.
+- **Each 2.6 `Interactor` gets a child widget,** standing in for the X
+  subwindow `xinter.c` gives it. Showing or resizing it queues an expose,
+  which `InteractorWindow::receive()` turns into `Redraw()`.
+- **X's pixel rules carry over except at polygon edges.** With
+  antialiasing off, rectangles, lines and opaque stipples land where X
+  puts them. Qt's aliased polygon fill differs by one pixel along edges;
+  shifting x by half a pixel brought dclock's differing pixels from about
+  190 each way to about 60, all on the slanted segment edges. A y offset
+  changed nothing.
+- **Font metrics move layout, not just text.** dclock sizes its digits
+  from the window height less the date font's height, and Qt's stand-in
+  for X's `fixed` is not the same height, so with the date showing every
+  digit scales slightly. Any 2.6 layout sized from `Font::Height()` will
+  shift the same way.
+- **Keycodes start at 8.** A 2.6 `Sensor` keeps the mouse buttons in its
+  first codes, and X keycodes begin above them. The Qt event passed the
+  native scan code through, which is 0 for macOS's `a` and for a
+  synthetic key, so those were never caught. Keycodes are now the scan
+  code plus 8, X's own convention.
+- **Not covered yet:** `Painter::Stencil` and `RasterRect` (no Qt
+  `Bitmap` or `Raster`), transformed text, rotated `Copy()`, selections,
+  and bitmap cursors. comdraw, and so dlgviewer, also draw through
+  `OverlayPainter`, whose raster and stencil paths still call Xlib
+  directly.

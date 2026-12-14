@@ -340,7 +340,8 @@ static void set_key(EventRep& r, const QKeyEvent* ke) {
          * produced, so the other shift level is unknown. */
         r.keysym_[0] = r.keysym_[1] = (unsigned long)k;
     }
-    r.keycode_ = (unsigned char)(ke->nativeScanCode() & 0xff);
+    /* X keycodes start at 8, below which 2.6 Sensors keep the mouse buttons */
+    r.keycode_ = (unsigned char)((ke->nativeScanCode() + 8) & 0xff);
     QByteArray t = ke->text().toLatin1();
     r.textlen_ = (unsigned int)(t.size() < (int)sizeof(r.text_) ? t.size() : sizeof(r.text_));
     memcpy(r.text_, t.constData(), r.textlen_);

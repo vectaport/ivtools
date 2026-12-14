@@ -22,6 +22,9 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCursor>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QKeySequence>
 #include <QPainter>
 #include <QScreen>
 #include <QTimer>
@@ -426,7 +429,7 @@ void Window::move(Coord left, Coord bottom) {
     place(left, bottom);
     WindowRep& w = *rep_;
     if (w.widget_ != nullptr) {
-        compute_geometry();
+        default_geometry();
         w.widget_->move(w.xpos_, w.ypos_);
     }
 }
@@ -490,11 +493,41 @@ static QColor background_of(WindowRep& w) {
 
 /* IVQT_GRAB=file: save the first repaired top-level window's pixels to file,
  * with its 2.6 subwindows composited, and exit -- a headless check for
- * programs whose own main() has no grab mode. */
+ * programs whose own main() has no grab mode.  IVQT_GRAB_MS waits that long
+ * first, for programs that draw on a timer. */
+/* IVQT_KEYS=text: once the first top-level window shows, move the pointer
+ * to its middle and type text into it after IVQT_KEYS_MS, as a user would
+ * -- a headless input check. */
+static void type_if_asked(Window* w) {
+    static const char* text = getenv("IVQT_KEYS");
+    static bool done = false;
+    if (text == nullptr || done || w->rep()->toplevel_ != w) return;
+    done = true;
+    static const char* delay = getenv("IVQT_KEYS_MS");
+    QTimer::singleShot(delay != nullptr ? atoi(delay) : 0, [w]() {
+        for (const char* c = text; *c != '\0'; ++c) {
+            WindowWidget* wid = w->rep()->widget_;
+            if (wid == nullptr) return;
+            QPoint mid(wid->width() / 2, wid->height() / 2);
+            QWidget* under = wid->childAt(mid);
+            QWidget* to = under != nullptr ? under : wid;
+            QPoint at = to->mapFrom(wid, mid);
+            QMouseEvent move(QEvent::MouseMove, at, to->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(to, &move);
+            QString s(QChar::fromLatin1(*c));
+            QKeyEvent press(QEvent::KeyPress, QKeySequence(s)[0].key(), Qt::NoModifier, s);
+            QCoreApplication::sendEvent(to, &press);
+            QKeyEvent release(QEvent::KeyRelease, QKeySequence(s)[0].key(), Qt::NoModifier, s);
+            QCoreApplication::sendEvent(to, &release);
+        }
+    });
+}
+
 static void grab_if_asked(Window* w) {
     static const char* file = getenv("IVQT_GRAB");
     if (file == nullptr || w->rep()->toplevel_ != w) return;
-    QTimer::singleShot(0, [w]() {
+    static const char* delay = getenv("IVQT_GRAB_MS");
+    QTimer::singleShot(delay != nullptr ? atoi(delay) : 0, [w]() {
         WindowWidget* wid = w->rep()->widget_;
         if (wid == nullptr) return;
         QImage img(wid->size() * wid->devicePixelRatioF(), QImage::Format_ARGB32);
@@ -533,27 +566,24 @@ void Window::offset_from_toplevel(PixelCoord& dx, PixelCoord& dy) {
 
 void Window::configure() { }
 
-/* as X: the canvas takes the glyph's natural size unless already sized */
+/* as X: the canvas takes the glyph's natural size; the position follows
+ * place() and align() */
 void Window::default_geometry() {
     WindowRep& w = *rep_;
+    const Display& d = *w.display_;
     w.glyph_->request(w.shape_);
-    if (w.canvas_->pwidth() <= 0 || w.canvas_->pheight() <= 0) {
-        Display* d = w.display_;
-        w.canvas_->psize(
-            d->to_pixels(w.shape_.x_requirement().natural()),
-            d->to_pixels(w.shape_.y_requirement().natural())
-        );
+    Coord width = w.shape_.requirement(Dimension_X).natural();
+    Coord height = w.shape_.requirement(Dimension_Y).natural();
+    w.canvas_->size(width, height);
+    w.xpos_ = d.to_pixels(w.left_);
+    w.ypos_ = d.pheight() - d.to_pixels(w.bottom_) - w.canvas_->pheight();
+    if (w.aligned_) {
+        w.xpos_ -= d.to_pixels(w.xalign_ * width);
+        w.ypos_ += d.to_pixels(w.yalign_ * height);
     }
 }
 
-void Window::compute_geometry() {
-    WindowRep& w = *rep_;
-    if (!w.placed_) return;
-    Display* d = w.display_;
-    int pw = w.canvas_->pwidth(), ph = w.canvas_->pheight();
-    w.xpos_ = d->to_pixels(w.left_) - int(w.xalign_ * pw);
-    w.ypos_ = d->pheight() - d->to_pixels(w.bottom_) - ph + int(w.yalign_ * ph);
-}
+void Window::compute_geometry() { }
 
 void Window::set_attributes() { }
 void Window::set_props() { }
@@ -564,6 +594,7 @@ void Window::do_map() {
     w.widget_->show();
     w.widget_->raise();
     w.mapped_ = true;
+    type_if_asked(this);
 }
 
 /* ManagedWindow */
@@ -615,7 +646,42 @@ void ManagedWindow::resize() {
     Window::resize();
 }
 
-void ManagedWindow::compute_geometry() { Window::compute_geometry(); }
+/* as X: an unsized window gets an inch each way */
+void ManagedWindow::compute_geometry() {
+    WindowRep& w = *Window::rep();
+    Canvas* c = w.canvas_;
+    if (c->pwidth() <= 0) c->psize(w.display_->to_pixels(72), c->pheight());
+    if (c->pheight() <= 0) c->psize(c->pwidth(), w.display_->to_pixels(72));
+}
+
+/* X's XParseGeometry for "WxH+X+Y": the parts given, as X's spec bits */
+enum { geom_x = 1, geom_y = 2, geom_w = 4, geom_h = 8, geom_xneg = 16, geom_yneg = 32 };
+
+static unsigned parse_geometry(const char* g, int& x, int& y, int& w, int& h) {
+    unsigned spec = 0;
+    char* end;
+    if (*g == '=') ++g;
+    if (*g != '+' && *g != '-' && *g != 'x') {
+        w = int(strtol(g, &end, 10));
+        if (end != g) { spec |= geom_w; g = end; }
+    }
+    if (*g == 'x' || *g == 'X') {
+        ++g;
+        h = int(strtol(g, &end, 10));
+        if (end != g) { spec |= geom_h; g = end; }
+    }
+    if (*g == '+' || *g == '-') {
+        bool neg = *g++ == '-';
+        x = int(strtol(g, &end, 10));
+        if (end != g) { spec |= geom_x | (neg ? geom_xneg : 0); g = end; }
+        if (*g == '+' || *g == '-') {
+            neg = *g++ == '-';
+            y = int(strtol(g, &end, 10));
+            if (end != g) spec |= geom_y | (neg ? geom_yneg : 0);
+        }
+    }
+    return spec;
+}
 
 /* the title, from the style's "title" or "name", else the session's name */
 void ManagedWindow::set_props() {
@@ -637,7 +703,28 @@ ApplicationWindow::ApplicationWindow(Glyph* g, const char* display) : ManagedWin
 }
 
 ApplicationWindow::~ApplicationWindow() { }
-void ApplicationWindow::compute_geometry() { ManagedWindow::compute_geometry(); }
+/* as X: the "geometry" attribute sizes and places the window */
+void ApplicationWindow::compute_geometry() {
+    WindowRep& wr = *Window::rep();
+    Canvas* c = wr.canvas_;
+    Display& d = *wr.display_;
+    String v;
+    if (wr.style_ != nil && wr.style_->find_attribute("geometry", v)) {
+        std::string g(v.string(), v.length());
+        int x = 0, y = 0, w = 0, h = 0;
+        unsigned spec = parse_geometry(g.c_str(), x, y, w, h);
+        if ((spec & (geom_x | geom_y)) == (geom_x | geom_y)) {
+            wr.placed_ = true;
+            wr.xpos_ = x;
+            wr.ypos_ = y;
+        }
+        if (spec & geom_w) c->psize(w, c->pheight());
+        if (spec & geom_h) c->psize(c->pwidth(), h);
+        if ((spec & geom_x) && (spec & geom_xneg)) wr.xpos_ = d.pwidth() + x - c->pwidth();
+        if ((spec & geom_y) && (spec & geom_yneg)) wr.ypos_ = d.pheight() + y - c->pheight();
+    }
+    ManagedWindow::compute_geometry();
+}
 void ApplicationWindow::set_props() { ManagedWindow::set_props(); }
 void ApplicationWindow::set_attributes() { }
 
