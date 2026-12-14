@@ -53,6 +53,7 @@ interpreter, give that entry the command that starts it:
 | `COMTERP_MCP_CMD` | `comterp listen {port}` | Command that starts the interpreter; `{port}` is a free port the server picks |
 | `COMTERP_MCP_SEED` | none | Script `run()` on startup, before any call |
 | `COMTERP_MCP_TIMEOUT` | `30` | Seconds to wait for one expression |
+| `IVTOOLS_DYLD` | none | macOS only: restored as `DYLD_LIBRARY_PATH` for the interpreter, since macOS strips `DYLD_*` across the exec of a SIP-protected `python3` |
 
 Each backend takes its command port its own way, which is why this is a
 whole command line rather than a binary name: `comterp listen {port}`,
@@ -115,58 +116,49 @@ after 4+4               '9\n'
 after nosuchthing(      '> '
 ```
 
-The first three are state this server would otherwise have to infer from a
-byte stream shaped for a human at a terminal -- which is what the stdin path
-is, prompts suppressed for a pipe (`disable_prompt()` in
-`src/comterp_/main.c`) precisely because nobody is reading them there.
+The stdin path reports none of that: prompts are suppressed for a pipe
+(`disable_prompt()` in `src/comterp_/main.c`), since nobody is reading them
+there.
 
-`> ` is the one that matters most. It is immediate and definite, so a hold
-needs no guess: it is why a held expression works against `comdraw` as well as
-`comterp` -- holding `a=`, sending `5`, then `a+1` answers `6` -- and why an
-unclosed bracket is just an open parse rather than something that consumes
-every later call.
-
-"One reply per request" is the part that does not survive contact with
-`update()`; the next section is that in full, and it is the open question
-about this transport rather than a detail of it.
+`> ` is immediate and definite, so a hold needs no guess. That is why a held
+expression works against `comdraw` as well as `comterp` -- holding `a=`,
+sending `5`, then `a+1` answers `6` -- and why an unclosed bracket is an open
+parse rather than something that consumes every later call.
 
 ### How a reply is framed
 
+A statement ends in one of three ways, and the server reads exactly those:
+
+```
+1+1     ->  2\n(comt)   complete: the value, then the prompt
+2*      ->  >           parse open: the continuation prompt, nothing behind it
+pause() ->  (silence)   never returns: no value, no prompt, no '> '
+```
+
 `prompt(1 "<token>")`, sent once when the session opens, asks comterp for the
 prompt it writes to a terminal after each statement, under a text of this
-server's own choosing. The reply is then whatever precedes that token, which
-makes the reply's shape irrelevant -- a scalar, a multi-line list, a
-`comterp: (N) message` diagnostic, a value that itself begins `> `, or nothing
-at all:
+server's own choosing. A reply is whatever precedes that token, so its shape
+does not matter -- including a value that itself begins `> `, and no value at
+all, as from `return()`. The third case has no boundary to read, so the only
+instrument is the clock: *When a call is refused, and when state is lost*
+below.
 
-```
-1+1                                      ->  2\n(comt)
-return()                                 ->  (comt)          no value printed
-2*                                       ->  >               parse open
-print("early\n");usleep(1);update();42    ->  early\n42\n(comt)
-```
+Two properties of the token earn their keep. It is unique per session, since a
+reply ends at the first prompt and fixed text would truncate any value ending
+in that text -- `print("done (comt) ")` would come back as `done `. And it
+contains no `)`, which `lineno(:comt true)` splices the line number in before,
+turning `(comt) ` into `(comt:5) ` and leaving a prompt without one alone.
 
-The token is unique per session, and that matters: a reply ends at the first
-prompt, so a prompt of fixed text would truncate any value that ended in that
-text -- `print("done (comt) ")` would come back as `done `. `prompt()` keeps
-the text with the connection that set it, so the terminal and every other
-client keep their own.
+Framing on the interpreter's own prompt is what makes `update()` safe.
+`update([usec])` yields to the ACE reactor, which services this very
+connection, so anything this server had put on the socket would be read and
+evaluated *nested*, mid-expression. Nothing is ever put there.
 
-It also contains no `)`, which is what keeps `lineno(:comt true)` from moving
-the boundary underneath the session: that mode rewrites a prompt by splicing
-the line number in before its last `)`, turning `(comt) ` into `(comt:5) `,
-and leaves a prompt without one alone.
-
-The third line is the open parse, and the only reply with no prompt behind it.
-The fourth is the one that matters most: `update([usec])` yields to the ACE
-reactor, which services this very connection, so anything this server had
-already put on the socket would be read and evaluated *nested*, in the middle
-of the expression. Framing on a prompt the interpreter writes itself means
-there is nothing on the socket to be caught that way -- no marker to arrive
-ahead of the value it was meant to follow, nothing to land inside an open
-bracket, and no silence to time. `;`-sequenced work that yields partway
-through is ordinary in a drawing script (`rect(...);update();select(:all)`),
-and it frames like anything else.
+`> ` alone is also what `print("> ")` writes from an expression still running,
+and nothing in band separates the two. The server reads the quiet as the open
+parse it nearly always is; being wrong costs a value, which arrives with a
+later reply as output an earlier call left behind. Only a reply of `> `
+**alone** is read this way.
 
 An interpreter error and a `nil` are both ordinary results, returned as the
 value text. MCP's `isError` is set when the session itself failed -- the
@@ -197,16 +189,6 @@ unfinished without `hold` stays continuable rather than being written into:
 3                 -> 6
 ```
 
-One ambiguity survives, and it is now harmless. `> ` alone is also what
-`print("> ")` writes from an expression still running, and nothing in band
-separates the two. The server waits a moment and then reads the quiet as the
-open parse it nearly always is. Being wrong costs a value, which arrives with
-a later reply and is reported there as output an earlier call left behind --
-and it cannot cost more than that, because nothing is ever written behind
-either one. Only a reply of `> ` **alone** is read this way: in
-`print("a\n");print("> ");42` the `> ` is output like any other and arrives
-with the value, followed by the prompt that ends the reply.
-
 The fragments join the way the terminal joins them: **the break is
 whitespace**. Since whitespace is comterp's argument separator, where a
 fragment ends decides the arity, and both readings below are legal:
@@ -224,6 +206,7 @@ comma. The second breaks between two operands, so the whitespace makes `3` a
 second argument to `print` -- a list and an int, not a three-element list.
 Break after an operator, or on either side of a comma; between two operands,
 expect a new argument.
+
 
 ## When a call is refused, and when state is lost
 
@@ -264,6 +247,18 @@ bracket. It is refused instead, with the open fragments named.
   so that text goes to this server's stderr -- where a client logs it -- and
   not to the caller. `comterp listen` also writes a per-expression log there,
   which is why the two are not folded into replies.
+
+## Tests
+
+`tests/run_all.py` drives this server as a client would, against a real
+interpreter on a real socket, and `tests/TESTING.md` says how to run it and
+how to point it at a build rather than the installed binary. CI runs it
+against both `comterp` and `comdraw`.
+
+Most of it guards reply framing -- the subject of *How a reply is framed*
+above -- because every defect found there so far has been one client-side
+assumption about where a reply ends. `../tests/prompt.comt` covers the part
+of `prompt()` a script inside the interpreter can reach.
 
 ## Listing it publicly
 

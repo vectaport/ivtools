@@ -59,6 +59,19 @@ def log(msg):
     sys.stderr.flush()
 
 
+def interpreter_env():
+    """The environment the interpreter is launched with.
+
+    macOS strips DYLD_* across an exec of a SIP-protected python3, so an
+    interpreter built in a source tree never inherits the library path a
+    client set for this server. IVTOOLS_DYLD carries it through.
+    """
+    env = dict(os.environ)
+    if env.get("IVTOOLS_DYLD"):
+        env["DYLD_LIBRARY_PATH"] = env["IVTOOLS_DYLD"]
+    return env
+
+
 def free_port():
     """A port nothing is listening on, for the interpreter to bind."""
     probe = socket.socket()
@@ -102,6 +115,7 @@ class ComterpSession(object):
                 # process's stdout, which carries the protocol.
                 stdout=sys.stderr.fileno(),
                 stderr=subprocess.STDOUT,
+                env=interpreter_env(),
             )
         except OSError as exc:
             raise RuntimeError(
