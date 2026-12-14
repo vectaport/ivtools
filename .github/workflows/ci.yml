@@ -292,6 +292,25 @@ jobs:
         timeout-minutes: 1
         run: sh src/comterp_/tests/errsys-comterp-path.sh
 
+      # The MCP server is a client of comterp's command socket, so its tests
+      # stand outside the interpreter rather than running in it: python3
+      # drives src/comterp_/mcp/comterp_mcp.py as an MCP client would, over a
+      # real socket. Mostly a guard on reply framing -- where one reply ends
+      # and the next begins, which the socket does not itself mark. Headless;
+      # the comdraw backend runs with the graphical suites below.
+      - name: Test - comterp_mcp suite (MCP over the command socket)
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          cd src/comterp_/mcp/tests
+          python3 run_all.py 2>&1 | tee run.log
+          # same protocol as the .comt suites; exit 2 means it could not run
+          # at all (an interpreter without prompt()), which is also a failure
+          # here: this build has it.
+          if grep -q '^FAIL' run.log || ! grep -q 'run_all: true' run.log; then
+            echo "comterp_mcp suite FAILED"; exit 1
+          fi
+
       # The comdraw/drawserv startup seed `update(1000000)` use-after-free is
       # FIXED: the inline-eval ComTerpServ::run() overloads now hold the
       # running() bracket, so a reactor close (e.g. stdin EOF) firing inside
@@ -318,6 +337,20 @@ jobs:
             echo "FAIL: a core font did not resolve -- xfonts missing from the X font path"
             grep 'substituting fixed font' run.log
             exit 1
+          fi
+
+      # The same MCP suite against comdraw: a graphical backend runs an event
+      # loop around the same reactor, which changes when a waiting connection
+      # is served, so the framing invariants are worth re-checking there.
+      - name: Test - comterp_mcp suite under comdraw
+        if: always()
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          cd src/comterp_/mcp/tests
+          xvfb-run -a python3 run_all.py comdraw 2>&1 | tee run-comdraw.log
+          if grep -q '^FAIL' run-comdraw.log || ! grep -q 'run_all: true' run-comdraw.log; then
+            echo "comterp_mcp suite under comdraw FAILED"; exit 1
           fi
 
       # #303's other half: comdraw is also a first-class comterp. comdraw
