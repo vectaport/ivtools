@@ -58,13 +58,24 @@ endif()
 
 # An InterViews program: a plain executable on the desktop, an app bundle
 # on iOS, where qt_add_executable also pulls in the static platform plugin.
+# A device build is signed by IVQT_TEAM, an Apple team ID; a free team
+# needs a bundle ID prefix nobody else has registered.
+set(IVQT_TEAM "" CACHE STRING "Apple development team ID for iOS device builds")
+set(IVQT_BUNDLE_PREFIX "org.ivtools" CACHE STRING "Bundle identifier prefix for iOS apps")
+
 function(iv_program name)
     if(IOS)
         qt_add_executable(${name} MACOSX_BUNDLE ${ARGN})
         set_target_properties(${name} PROPERTIES
-            MACOSX_BUNDLE_GUI_IDENTIFIER org.ivtools.${name}
+            MACOSX_BUNDLE_GUI_IDENTIFIER ${IVQT_BUNDLE_PREFIX}.${name}
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${IVQT_BUNDLE_PREFIX}.${name}
             MACOSX_BUNDLE_BUNDLE_NAME ${name}
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+        if(IVQT_TEAM)
+            set_target_properties(${name} PROPERTIES
+                XCODE_ATTRIBUTE_DEVELOPMENT_TEAM ${IVQT_TEAM}
+                XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic)
+        endif()
     else()
         add_executable(${name} ${ARGN})
     endif()

@@ -72,6 +72,32 @@ xcrun simctl launch booted org.ivtools.dclock
 `qtspike` itself is left out of the iOS build, since its tests are
 chosen from a command line an iOS app doesn't get.
 
+### iPhone or iPad
+
+A device needs Qt built with `-sdk iphoneos` in place of `iphonesimulator`,
+Developer Mode on, and a signing team. A free Apple ID's "Personal Team"
+works; it needs a bundle ID prefix of your own, and its apps stop launching
+after 7 days until reinstalled. `IVQT_TEAM` takes the team ID, shown in
+Xcode → Settings → Accounts:
+
+```bash
+/path/to/Qt6-ios/bin/qt-cmake -S . -B build-ios -G Xcode \
+    -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DIVQT_TEAM=<team id> -DIVQT_BUNDLE_PREFIX=com.example.spike
+cd build-ios
+xcodebuild -project qtspike.xcodeproj -scheme dclock -configuration Debug \
+    -destination 'platform=iOS,id=<device udid>' \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+xcrun devicectl device install app --device <device> Debug-iphoneos/dclock.app
+xcrun devicectl device process launch --device <device> com.example.spike.dclock
+```
+
+The build has to name the device as its destination: that is what registers
+the device with a free team, and without a registered device Apple issues
+no provisioning profile. `xcrun xctrace list devices` gives the UDID. The
+first launch fails until the developer certificate is trusted on the device,
+under Settings → General → VPN & Device Management.
+
 ## What is here
 
 | File | Role |
