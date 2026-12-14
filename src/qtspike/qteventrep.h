@@ -58,6 +58,8 @@ bool qt_event_from(Event& e, const QEvent* qe, QtEventTarget* t, int last_px, in
 bool qt_event_reading();
 void qt_event_post(const Event&);
 bool qt_event_take(Event&);
+/* drops queued events bound for a window or target about to go away */
+void qt_event_forget(Window*, QtEventTarget*);
 
 /* Once a Display is open, Event::read() goes through the Session, as on X. */
 extern int qt_displays_open;

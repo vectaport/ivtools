@@ -348,7 +348,7 @@ void Font::char_bbox(long c, FontBoundingBox& b) const {
 
 void Font::string_bbox(const char* s, int len, FontBoundingBox& b) const {
     QFontMetricsF m = metrics(this);
-    qreal w = m.horizontalAdvance(QString::fromUtf8(s, len));
+    qreal w = m.horizontalAdvance(QString::fromLatin1(s, len));
     b.left_bearing_ = 0;
     b.right_bearing_ = w;
     b.width_ = w;
@@ -363,14 +363,14 @@ Coord Font::width(long c) const {
 }
 
 Coord Font::width(const char* s, int len) const {
-    return metrics(this).horizontalAdvance(QString::fromUtf8(s, len));
+    return metrics(this).horizontalAdvance(QString::fromLatin1(s, len));
 }
 
 int Font::index(const char* s, int len, float offset, boolean between) const {
     if (offset < 0) return 0;
     Coord x = 0;
     for (int i = 0; i < len; ++i) {
-        Coord w = width(s[i]);
+        Coord w = width((unsigned char)s[i]);
         if (offset < x + (between ? w / 2 : w)) return i;
         x += w;
     }

@@ -294,6 +294,7 @@ void WindowRep::do_bind(Window* w, QWidget* parent, int x, int y) {
 }
 
 void WindowRep::unbind() {
+    qt_event_forget(window_, widget_);
     if (widget_ == nullptr) return;
     CanvasRep& c = *canvas_->rep();
     c.widget_ = nullptr;
@@ -703,10 +704,12 @@ static unsigned parse_geometry(const char* g, int& x, int& y, int& w, int& h) {
     if (*g == '+' || *g == '-') {
         bool neg = *g++ == '-';
         x = int(strtol(g, &end, 10));
+        if (neg) x = -x;
         if (end != g) { spec |= geom_x | (neg ? geom_xneg : 0); g = end; }
         if (*g == '+' || *g == '-') {
             neg = *g++ == '-';
             y = int(strtol(g, &end, 10));
+            if (neg) y = -y;
             if (end != g) spec |= geom_y | (neg ? geom_yneg : 0);
         }
     }

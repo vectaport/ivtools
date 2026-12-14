@@ -7,6 +7,7 @@
 #include <InterViews/handler.h>
 #include <InterViews/resource.h>
 #include <InterViews/session.h>
+#include <InterViews/window.h>
 #include <keysyms.h>
 
 #include <QCoreApplication>
@@ -151,6 +152,13 @@ void Event::unread() { queue_.push_front(*this); }
 
 void Event::poll() {
     EventRep& r = *rep();
+    if (r.display_ == nil) {
+        if (r.window_ != nil) {
+            r.display_ = r.window_->display();
+        } else if (Session::instance() != nil) {
+            r.display_ = Session::instance()->default_display();
+        }
+    }
     r.kind_ = EventRep::motion;
     r.state_ = 0;
     Qt::MouseButtons b = QGuiApplication::mouseButtons();
@@ -435,4 +443,15 @@ bool qt_event_take(Event& e) {
     e = queue_.front();
     queue_.pop_front();
     return true;
+}
+
+void qt_event_forget(Window* w, QtEventTarget* t) {
+    for (auto i = queue_.begin(); i != queue_.end(); ) {
+        EventRep& r = *i->rep();
+        if ((w != nil && r.window_ == w) || (t != nullptr && r.target_ == t)) {
+            i = queue_.erase(i);
+        } else {
+            ++i;
+        }
+    }
 }
