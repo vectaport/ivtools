@@ -136,13 +136,13 @@ def run_console(backend):
     env = dict(os.environ)
     if os.environ.get("IVTOOLS_DYLD"):
         env["DYLD_LIBRARY_PATH"] = os.environ["IVTOOLS_DYLD"]
-    from harness import interpreter
+    from harness import backend_argv
+    argv = backend_argv(backend, port)
     pid, fd = pty.fork()
     if pid == 0:
         for k, v in env.items():
             os.environ[k] = v
-        os.execvp(interpreter(backend), [interpreter(backend), "listen",
-                                         str(port)])
+        os.execvp(argv[0], argv)
 
     def read(secs):
         out = b""

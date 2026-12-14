@@ -22,8 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, os.pardir, "comterp_mcp.py")
 
 BACKENDS = {
-    "comterp": "%s listen {port}",
-    "comdraw": "%s -stdin_off -comdraw {port}",
+    "comterp": ["listen", "{port}"],
+    "comdraw": ["-stdin_off", "-comdraw", "{port}"],
 }
 
 
@@ -50,9 +50,19 @@ def child_env(backend):
     # launch. TESTING.md has the recipe.
     if os.environ.get("IVTOOLS_DYLD"):
         env["DYLD_LIBRARY_PATH"] = os.environ["IVTOOLS_DYLD"]
-    env.setdefault("COMTERP_MCP_CMD",
-                   BACKENDS[backend] % interpreter(backend))
+    env.setdefault("COMTERP_MCP_CMD", shlex.join(backend_argv(backend)))
     return env
+
+
+def backend_argv(backend, port="{port}"):
+    """The interpreter and its arguments, the binary its own item.
+
+    A path with a space in it is one word only while it stays one item, so the
+    command is built as a list here and quoted on the way into
+    COMTERP_MCP_CMD, which the server shlex.splits back.
+    """
+    return ([interpreter(backend)]
+            + [arg.format(port=port) for arg in BACKENDS[backend]])
 
 
 class Checker:
@@ -151,9 +161,9 @@ def usable(backend):
 
 def raw_session(backend, port):
     """Spawn an interpreter listening on port; return (proc, connect)."""
-    cmd = (BACKENDS[backend] % interpreter(backend)).format(port=port)
+    argv = backend_argv(backend, port)
     proc = subprocess.Popen(
-        cmd.split(), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, env=child_env(backend))
     deadline = time.time() + 15
     while True:
@@ -164,7 +174,7 @@ def raw_session(backend, port):
             if proc.poll() is not None or time.time() > deadline:
                 proc.kill()
                 raise RuntimeError("%r never listened on port %d"
-                                   % (cmd, port))
+                                   % (shlex.join(argv), port))
             time.sleep(0.1)
 
 

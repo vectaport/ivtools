@@ -61,6 +61,10 @@ the MCP modules in the same run: with `IVTOOLS_COMTERP` unset, the harness
 takes the binary from the front of `COMTERP_MCP_CMD`, leaving one override to
 point every check at one build. `IVTOOLS_COMTERP` wins where both are set.
 
+Quote a path containing spaces, in either variable: both are read with
+`shlex.split()`, and the command the socket modules spawn is built as an
+argument list so the path stays one word.
+
 ## The modules
 
 | Module | What it covers |
