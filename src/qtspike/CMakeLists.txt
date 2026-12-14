@@ -15,12 +15,13 @@ set(IVSRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(INTERVIEWS_SRCS
     adjust align alloctbl background box deck observe geometry glyph hit label layout
     handler monoglyph place polyglyph resource scrbox superpose tile transformer
+    action session style
 )
-set(OS_SRCS listimpl math memory string)
+set(OS_SRCS file host listimpl math memory string ustring)
 set(DISPATCH_SRCS dispatcher iohandler)
 
-set(SRCS main.cpp tree.cpp qtcanvas.cpp qtresources.cpp qtdispatcher.cpp dispatchtest.cpp
-    qtevent.cpp glyphwidget.cpp eventtest.cpp reentertest.cpp)
+# the Qt backend: what libIV's IV-X11 directory supplies on X11
+set(SRCS qtcanvas.cpp qtresources.cpp qtdispatcher.cpp qtevent.cpp qtwindow.cpp qtcursor.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
 endforeach()
@@ -33,16 +34,28 @@ endforeach()
 
 set_source_files_properties(${SRCS} PROPERTIES LANGUAGE CXX)
 
-add_executable(qtspike ${SRCS})
-target_include_directories(qtspike PRIVATE ${IVSRC}/include ${IVSRC}/include/ivstd)
-target_compile_definitions(qtspike PRIVATE cplusplus_2_1)
-target_compile_options(qtspike PRIVATE -Wno-deprecated-register -Wno-write-strings)
-target_link_libraries(qtspike PRIVATE Qt6::Widgets)
+# the resource paths imake passes to session.c; the spike reads none of them
+set_source_files_properties(${IVSRC}/InterViews/session.c PROPERTIES COMPILE_DEFINITIONS
+    "ABSLIBALLDIR=\"/usr/local/lib/ivtools\";RELLIBALLDIR=\"../lib/ivtools\";X_LIBDIR=\"/usr/X11R6/lib\"")
+
+add_library(ivqt STATIC ${SRCS})
+target_include_directories(ivqt PUBLIC ${IVSRC}/include ${IVSRC}/include/ivstd)
+target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
+target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
+target_link_libraries(ivqt PUBLIC Qt6::Widgets)
+
+add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
+    reentertest.cpp)
+target_link_libraries(qtspike PRIVATE ivqt)
+
+# x11/xtree.cpp, unmodified: Session, ApplicationWindow and run_window on Qt
+add_executable(ivtree x11/xtree.cpp tree.cpp)
+target_link_libraries(ivtree PRIVATE ivqt)
 
 # -DQTSPIKE_ASAN=ON builds the spike and the InterViews sources it compiles
 # with AddressSanitizer; Qt itself stays uninstrumented.
 option(QTSPIKE_ASAN "Build with AddressSanitizer" OFF)
 if(QTSPIKE_ASAN)
-    target_compile_options(qtspike PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
-    target_link_options(qtspike PRIVATE -fsanitize=address)
+    target_compile_options(ivqt PUBLIC -fsanitize=address -fno-omit-frame-pointer -g)
+    target_link_options(ivqt PUBLIC -fsanitize=address)
 endif()

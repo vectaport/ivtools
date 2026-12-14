@@ -6,6 +6,7 @@
 
 #include <InterViews/handler.h>
 #include <InterViews/resource.h>
+#include <InterViews/session.h>
 #include <keysyms.h>
 
 #include <QCoreApplication>
@@ -126,13 +127,20 @@ static bool wait_for_event(long long limit_ms) {
 
 boolean Event::pending() const { return !queue_.empty(); }
 
+int qt_displays_open = 0;
+
 void Event::read() {
+    if (qt_displays_open > 0) {
+        Session::instance()->read(*this);
+        return;
+    }
     while (!wait_for_event(-1)) { }
     *this = queue_.front();
     queue_.pop_front();
 }
 
 boolean Event::read(long sec, long usec) {
+    if (qt_displays_open > 0) return Session::instance()->read(sec, usec, *this);
     if (!wait_for_event(sec * 1000LL + (usec + 999) / 1000)) return false;
     *this = queue_.front();
     queue_.pop_front();
@@ -209,6 +217,9 @@ const char* Event::typestr() const {
     case EventRep::key_release: return "KeyRelease";
     case EventRep::enter: return "EnterNotify";
     case EventRep::leave: return "LeaveNotify";
+    case EventRep::expose: return "Expose";
+    case EventRep::configure: return "ConfigureNotify";
+    case EventRep::wm_delete: return "ClientMessage";
     default: return "LASTEvent";
     }
 }
@@ -416,4 +427,11 @@ bool qt_event_reading() { return reading_ > 0; }
 void qt_event_post(const Event& e) {
     queue_.push_back(e);
     if (!waiting_.empty()) waiting_.back()->quit();
+}
+
+bool qt_event_take(Event& e) {
+    if (queue_.empty()) return false;
+    e = queue_.front();
+    queue_.pop_front();
+    return true;
 }

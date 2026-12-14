@@ -9,6 +9,7 @@
 #include <InterViews/font.h>
 #include <InterViews/geometry.h>
 #include <InterViews/transformer.h>
+#include <InterViews/window.h>
 
 #include "qtcanvasrep.h"
 #include "qtresources.h"
@@ -32,7 +33,21 @@ void CanvasRep::apply_clip() {
 Canvas::Canvas() { rep_ = new CanvasRep; }
 Canvas::~Canvas() { delete rep_; }
 
-Window* Canvas::window() const { return nil; }
+void CanvasRep::fit_image() {
+    qreal dpr = widget_ != nullptr ? widget_->devicePixelRatioF() : 1.0;
+    QSize size(int(pwidth_ * dpr + 0.5), int(pheight_ * dpr + 0.5));
+    if (image_.size() == size && image_.devicePixelRatio() == dpr) return;
+    QImage old = image_;
+    image_ = QImage(size, QImage::Format_ARGB32_Premultiplied);
+    image_.setDevicePixelRatio(dpr);
+    image_.fill(Qt::white);
+    if (!old.isNull()) {
+        QPainter p(&image_);
+        p.drawImage(0, 0, old);
+    }
+}
+
+Window* Canvas::window() const { return rep_->window_; }
 
 void Canvas::size(Coord width, Coord height) {
     psize(to_pixels(width), to_pixels(height));
@@ -175,7 +190,7 @@ void Canvas::pop_clipping() {
 void Canvas::front_buffer() { }
 void Canvas::back_buffer() { }
 
-/* damage: the spike repaints the whole widget on any damage */
+/* damage: the spike redraws the whole canvas on any damage */
 void Canvas::damage(const Extension&) { damage_all(); }
 void Canvas::damage(Coord, Coord, Coord, Coord) { damage_all(); }
 boolean Canvas::damaged(const Extension&) const { return true; }
@@ -186,14 +201,22 @@ void Canvas::damage_area(Extension& ext) {
 }
 
 void Canvas::damage_all() {
-    if (rep_->widget_ != nullptr) rep_->widget_->update();
+    if (rep_->buffered_) {
+        bool first = !rep_->damaged_;
+        rep_->damaged_ = true;
+        if (first && rep_->on_damage_) rep_->on_damage_();
+    } else if (rep_->widget_ != nullptr) {
+        rep_->widget_->update();
+    }
 }
 
-boolean Canvas::any_damage() const { return false; }
+boolean Canvas::any_damage() const { return rep_->damaged_; }
 void Canvas::restrict_damage(const Extension&) { }
 void Canvas::restrict_damage(Coord, Coord, Coord, Coord) { }
 void Canvas::redraw(Coord, Coord, Coord, Coord) { damage_all(); }
-void Canvas::repair() { }
+void Canvas::repair() {
+    if (rep_->window_ != nullptr && rep_->damaged_) rep_->window_->repair();
+}
 
 CanvasLocation Canvas::status() const { return Canvas::mapped; }
 unsigned int Canvas::Width() const { return rep_->pwidth_; }

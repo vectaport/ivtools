@@ -29,7 +29,10 @@ enum {
 
 class EventRep {
 public:
-    enum Kind { none, motion, down, up, key, key_release, enter, leave };
+    enum Kind {
+        none, motion, down, up, key, key_release, enter, leave,
+        expose, configure, wm_delete    /* window events, for Window::receive */
+    };
 
     Kind kind_;
     unsigned long time_;
@@ -54,5 +57,9 @@ bool qt_event_from(Event& e, const QEvent* qe, QtEventTarget* t, int last_px, in
 /* the queue Event::read() takes from; a host feeds it while a reader waits */
 bool qt_event_reading();
 void qt_event_post(const Event&);
+bool qt_event_take(Event&);
+
+/* Once a Display is open, Event::read() goes through the Session, as on X. */
+extern int qt_displays_open;
 
 #endif

@@ -1,0 +1,663 @@
+/*
+ * Display and the Window hierarchy on QWidget: the Qt counterpart of
+ * IV-X11/xwindow.c.  Everything a window hears -- input, resizes, exposure,
+ * the close box -- is queued on the Display as an Event, so Session's own
+ * loop (InterViews/session.c, compiled unmodified) reads and dispatches it.
+ */
+
+#include <Dispatch/dispatcher.h>
+#include <InterViews/canvas.h>
+#include <InterViews/color.h>
+#include <InterViews/cursor.h>
+#include <InterViews/display.h>
+#include <InterViews/event.h>
+#include <InterViews/glyph.h>
+#include <InterViews/handler.h>
+#include <InterViews/hit.h>
+#include <InterViews/session.h>
+#include <InterViews/style.h>
+#include <InterViews/window.h>
+#include <OS/string.h>
+
+#include <QApplication>
+#include <QCloseEvent>
+#include <QCursor>
+#include <QPainter>
+#include <QScreen>
+#include <QTimer>
+#include <algorithm>
+#include <string>
+#include <fcntl.h>
+#include <unistd.h>
+
+#include "qtcanvasrep.h"
+#include "qtcursorrep.h"
+#include "qtdispatcher.h"
+#include "qtresources.h"
+#include "qtwindowrep.h"
+
+/* Display */
+
+void DisplayRep::post(const Event& e) {
+    qt_event_post(e);
+    char c = 0;
+    if (pipe_[1] >= 0 && write(pipe_[1], &c, 1) < 0) { }
+    QtDispatcher::wake();
+}
+
+Display::Display(DisplayRep* r) {
+    rep_ = r;
+    pixel_ = 1.0;   /* one point per logical pixel, as the spike's Canvas */
+    point_ = 1.0;
+}
+
+Display* Display::open(const String& name) {
+    std::string s(name.string(), name.length());
+    return open(s.c_str());
+}
+
+Display* Display::open() { return open(""); }
+
+Display* Display::open(const char*) {
+    if (QCoreApplication::instance() == nullptr) {
+        static int argc = 1;
+        static char name[] = "ivtools";
+        static char* argv[] = { name, nullptr };
+        new QApplication(argc, argv);
+    }
+    /* Session's loop runs the Dispatcher, so it must be Qt's guest */
+    static bool guest = false;
+    if (!guest) {
+        Dispatcher::instance(new QtDispatcher);
+        guest = true;
+    }
+    DisplayRep* r = new DisplayRep;
+    if (pipe(r->pipe_) == 0) {
+        fcntl(r->pipe_[0], F_SETFL, O_NONBLOCK);
+        fcntl(r->pipe_[1], F_SETFL, O_NONBLOCK);
+    }
+    ++qt_displays_open;
+    return new Display(r);
+}
+
+void Display::close() {
+    DisplayRep& d = *rep_;
+    if (d.pipe_[0] >= 0) {
+        ::close(d.pipe_[0]);
+        ::close(d.pipe_[1]);
+        d.pipe_[0] = d.pipe_[1] = -1;
+        --qt_displays_open;
+    }
+}
+
+Display::~Display() {
+    close();
+    Resource::unref(rep_->style_);
+    delete rep_;
+}
+
+int Display::fd() const { return rep_->pipe_[0]; }
+
+static QScreen* screen() { return QGuiApplication::primaryScreen(); }
+
+Coord Display::width() const { return to_coord(pwidth()); }
+Coord Display::height() const { return to_coord(pheight()); }
+PixelCoord Display::pwidth() const { return screen() ? screen()->geometry().width() : 1024; }
+PixelCoord Display::pheight() const { return screen() ? screen()->geometry().height() : 768; }
+
+Coord Display::a_width() const {
+    return screen() ? Coord(screen()->physicalSize().width() * 72.0 / 25.4) : width();
+}
+
+Coord Display::a_height() const {
+    return screen() ? Coord(screen()->physicalSize().height() * 72.0 / 25.4) : height();
+}
+
+/* no X resource manager string */
+boolean Display::defaults(String&) const { return false; }
+
+void Display::style(Style* s) {
+    Resource::ref(s);
+    Resource::unref(rep_->style_);
+    rep_->style_ = s;
+}
+
+Style* Display::style() const { return rep_->style_; }
+
+void Display::set_screen(int) { }
+
+void Display::repair() {
+    std::vector<Window*> list;
+    list.swap(rep_->damaged_);
+    for (Window* w : list) w->repair();
+}
+
+void Display::flush() { }
+void Display::sync() { }
+
+boolean Display::get(Event& e) {
+    DisplayRep& d = *rep_;
+    if (!d.damaged_.empty()) repair();
+    if (!qt_event_take(e)) {
+        char buf[64];
+        while (d.pipe_[0] >= 0 && read(d.pipe_[0], buf, sizeof(buf)) > 0) { }
+        return false;
+    }
+    e.rep()->display_ = this;
+    if (e.rep()->window_ != nil) e.rep()->window_->receive(e);
+    return true;
+}
+
+void Display::put(const Event& e) {
+    Event copy(e);
+    copy.unread();
+    char c = 0;
+    if (rep_->pipe_[1] >= 0 && write(rep_->pipe_[1], &c, 1) < 0) { }
+}
+
+boolean Display::closed() { return false; }
+
+/* one grabber per process, which is Event's */
+void Display::grab(Window*, Handler* h) { Event e; e.grab(h); }
+void Display::ungrab(Handler* h, boolean) { Event e; e.ungrab(h); }
+Handler* Display::grabber() const { Event e; return e.grabber(); }
+boolean Display::is_grabbing(Handler* h) const { Event e; return e.is_grabbing(h); }
+
+void Display::ring_bell(int) { QApplication::beep(); }
+void Display::set_key_click(int) { }
+void Display::set_auto_repeat(boolean) { }
+void Display::set_pointer_feedback(int, int) { }
+
+void Display::move_pointer(Coord x, Coord y) {
+    QCursor::setPos(to_pixels(x), pheight() - to_pixels(y));
+}
+
+SelectionManager* Display::primary_selection() { return nil; }
+SelectionManager* Display::secondary_selection() { return nil; }
+SelectionManager* Display::clipboard_selection() { return nil; }
+SelectionManager* Display::find_selection(const char*) { return nil; }
+SelectionManager* Display::find_selection(const String&) { return nil; }
+
+/* WindowWidget */
+
+WindowWidget::WindowWidget(Window* w, QWidget* parent)
+    : QWidget(parent), window_(w), last_px_(0), last_py_(0)
+{
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+}
+
+WindowWidget::~WindowWidget() { }
+
+Handler* WindowWidget::target(const Event& e) {
+    return window_ != nullptr ? window_->target(e) : nil;
+}
+
+void WindowWidget::post(EventRep::Kind k) {
+    if (window_ == nullptr) return;
+    WindowRep& w = *window_->rep();
+    Event e;
+    EventRep& r = *e.rep();
+    r.kind_ = k;
+    r.window_ = window_;
+    r.display_ = w.display_;
+    r.target_ = this;
+    r.px_ = width();
+    r.py_ = height();
+    w.display_->rep()->post(e);
+}
+
+/* The handler may delete this widget, so nothing after post() touches it. */
+bool WindowWidget::event(QEvent* qe) {
+    if (window_ == nullptr) return QWidget::event(qe);
+    if (qe->type() == QEvent::Show) {
+        post(EventRep::expose);
+        return QWidget::event(qe);
+    }
+    Event e;
+    if (!qt_event_from(e, qe, this, last_px_, last_py_)) return QWidget::event(qe);
+    EventRep& r = *e.rep();
+    if (r.has_location_ && r.kind_ != EventRep::key && r.kind_ != EventRep::key_release) {
+        last_px_ = r.px_;
+        last_py_ = r.py_;
+    }
+    r.window_ = window_;
+    r.display_ = window_->rep()->display_;
+    r.display_->rep()->post(e);
+    return true;
+}
+
+void WindowWidget::resizeEvent(QResizeEvent*) {
+    post(EventRep::configure);
+    post(EventRep::expose);
+}
+
+void WindowWidget::closeEvent(QCloseEvent* qe) {
+    qe->ignore();
+    post(EventRep::wm_delete);
+}
+
+void WindowWidget::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    if (window_ == nullptr) return;
+    CanvasRep& c = *window_->rep()->canvas_->rep();
+    if (c.image_.isNull()) {
+        p.fillRect(rect(), Qt::white);
+    } else {
+        p.drawImage(0, 0, c.image_);
+    }
+}
+
+/* WindowRep */
+
+void WindowRep::do_bind(Window* w, QWidget* parent, int x, int y) {
+    widget_ = new WindowWidget(w, parent);
+    if (parent == nullptr) widget_->setWindowFlags(flags_);
+    CanvasRep& c = *canvas_->rep();
+    c.widget_ = widget_;
+    c.window_ = w;
+    c.buffered_ = true;
+    Display* d = display_;
+    c.on_damage_ = [d, w]() {
+        std::vector<Window*>& list = d->rep()->damaged_;
+        if (std::find(list.begin(), list.end(), w) == list.end()) list.push_back(w);
+    };
+    c.fit_image();
+    widget_->setGeometry(x, y, canvas_->pwidth(), canvas_->pheight());
+}
+
+void WindowRep::unbind() {
+    if (widget_ == nullptr) return;
+    CanvasRep& c = *canvas_->rep();
+    c.widget_ = nullptr;
+    c.on_damage_ = nullptr;
+    std::vector<Window*>& list = display_->rep()->damaged_;
+    list.erase(std::remove(list.begin(), list.end(), window_), list.end());
+    widget_->detach();
+    widget_->hide();
+    widget_->deleteLater();
+    widget_ = nullptr;
+    mapped_ = false;
+}
+
+/* as X's WindowRep::resize: the glyph at the requisition's alignment */
+void WindowRep::resize(Window*, int pw, int ph) {
+    canvas_->psize(pw, ph);
+    canvas_->rep()->fit_image();
+    float ax = shape_.x_requirement().alignment();
+    float ay = shape_.y_requirement().alignment();
+    allocation_ = Allocation();
+    allocation_.allot_x(Allotment(ax * canvas_->width(), canvas_->width(), ax));
+    allocation_.allot_y(Allotment(ay * canvas_->height(), canvas_->height(), ay));
+    Extension ext;
+    glyph_->allocate(canvas_, allocation_, ext);
+    sized_ = true;
+    canvas_->damage_all();
+}
+
+/* Window */
+
+Window::Window(Glyph* g) {
+    rep_ = new WindowRep;
+    WindowRep& w = *rep_;
+    w.window_ = this;
+    w.glyph_ = g;
+    Resource::ref(g);
+    w.canvas_ = new Canvas;
+    w.canvas_->rep()->window_ = this;
+    w.toplevel_ = this;
+}
+
+Window::Window(WindowRep* r) {
+    rep_ = r;
+    r->window_ = this;
+}
+
+Window::~Window() {
+    WindowRep& w = *rep_;
+    w.unbind();
+    Resource::unref(w.glyph_);
+    Resource::unref(w.style_);
+    delete w.canvas_;
+    delete rep_;
+}
+
+Glyph* Window::glyph() const { return rep_->glyph_; }
+
+void Window::style(Style* s) {
+    Resource::ref(s);
+    Resource::unref(rep_->style_);
+    rep_->style_ = s;
+}
+
+Style* Window::style() const { return rep_->style_; }
+void Window::display(Display* d) { rep_->display_ = d; }
+Display* Window::display() const { return rep_->display_; }
+Canvas* Window::canvas() const { return rep_->canvas_; }
+
+void Window::cursor(Cursor* c) {
+    WindowRep& w = *rep_;
+    w.cursor_ = c;
+    if (w.widget_ != nullptr) {
+        if (c != nil) w.widget_->setCursor(c->rep()->shape_);
+        else w.widget_->unsetCursor();
+    }
+}
+Cursor* Window::cursor() const { return rep_->cursor_; }
+void Window::push_cursor() { rep_->cursor_stack_.push_back(rep_->cursor_); }
+
+void Window::pop_cursor() {
+    WindowRep& w = *rep_;
+    if (!w.cursor_stack_.empty()) {
+        Cursor* c = w.cursor_stack_.back();
+        w.cursor_stack_.pop_back();
+        cursor(c);
+    }
+}
+
+void Window::place(Coord left, Coord bottom) {
+    rep_->left_ = left;
+    rep_->bottom_ = bottom;
+    rep_->placed_ = true;
+}
+
+void Window::pplace(IntCoord left, IntCoord bottom) {
+    Display* d = rep_->display_ != nil ? rep_->display_ : Session::instance()->default_display();
+    place(d->to_coord(left), d->to_coord(bottom));
+}
+
+void Window::align(float x, float y) {
+    rep_->xalign_ = x;
+    rep_->yalign_ = y;
+    rep_->aligned_ = true;
+}
+
+Coord Window::left() const {
+    WindowRep& w = *rep_;
+    if (w.widget_ == nullptr || w.display_ == nil) return w.left_;
+    return w.display_->to_coord(w.widget_->mapToGlobal(QPoint(0, 0)).x());
+}
+
+Coord Window::bottom() const {
+    WindowRep& w = *rep_;
+    if (w.widget_ == nullptr || w.display_ == nil) return w.bottom_;
+    int y = w.widget_->mapToGlobal(QPoint(0, w.widget_->height())).y();
+    return w.display_->to_coord(w.display_->pheight() - y);
+}
+
+Coord Window::width() const { return rep_->canvas_->width(); }
+Coord Window::height() const { return rep_->canvas_->height(); }
+
+void Window::map() {
+    if (is_mapped()) return;
+    if (!bound()) bind();
+    do_map();
+}
+
+void Window::unmap() {
+    WindowRep& w = *rep_;
+    if (w.widget_ != nullptr) w.widget_->hide();
+    w.mapped_ = false;
+}
+
+boolean Window::is_mapped() const { return rep_->mapped_; }
+
+void Window::bind() {
+    WindowRep& w = *rep_;
+    if (w.widget_ != nullptr) return;
+    if (w.display_ == nil) w.display_ = Session::instance()->default_display();
+    if (w.style_ == nil) style(new Style(w.display_->style()));
+    configure();
+    default_geometry();
+    compute_geometry();
+    set_attributes();
+    w.do_bind(this, nullptr, w.xpos_, w.ypos_);
+    set_props();
+}
+
+void Window::unbind() { rep_->unbind(); }
+boolean Window::bound() const { return rep_->widget_ != nullptr; }
+
+void Window::raise() { if (rep_->widget_) rep_->widget_->raise(); }
+void Window::lower() { if (rep_->widget_) rep_->widget_->lower(); }
+
+void Window::move(Coord left, Coord bottom) {
+    place(left, bottom);
+    WindowRep& w = *rep_;
+    if (w.widget_ != nullptr) {
+        compute_geometry();
+        w.widget_->move(w.xpos_, w.ypos_);
+    }
+}
+
+void Window::resize() {
+    WindowRep& w = *rep_;
+    if (w.widget_ != nullptr) w.widget_->resize(w.canvas_->pwidth(), w.canvas_->pheight());
+}
+
+void Window::receive(const Event& e) {
+    WindowRep& w = *rep_;
+    EventRep& r = *e.rep();
+    Handler* handler = nil;
+    switch (r.kind_) {
+    case EventRep::configure:
+        if (!w.sized_ || r.px_ != int(w.canvas_->pwidth()) || r.py_ != int(w.canvas_->pheight())) {
+            w.resize(this, r.px_, r.py_);
+        }
+        break;
+    case EventRep::expose:
+        w.canvas_->damage_all();
+        break;
+    case EventRep::wm_delete:
+        handler = w.wm_delete_;
+        if (handler == nil) Session::instance()->quit();
+        break;
+    default:
+        break;
+    }
+    if (handler != nil) {
+        Event writable_e(e);
+        handler->event(writable_e);
+    }
+}
+
+Handler* Window::target(const Event& e) const {
+    EventRep& r = *e.rep();
+    if (r.kind_ == EventRep::leave || !r.has_location_) return nil;
+    WindowRep& w = *rep_;
+    Hit hit(&e);
+    w.glyph_->pick(w.canvas_, w.allocation_, 0, hit);
+    Handler* h = hit.handler();
+    if (h != nil && (e.grabber() == nil || e.type() == Event::key || e.is_grabbing(h))) {
+        return h;
+    }
+    return nil;
+}
+
+void Window::grab_pointer(Cursor*) const { if (rep_->widget_) rep_->widget_->grabMouse(); }
+void Window::ungrab_pointer() const { if (rep_->widget_) rep_->widget_->releaseMouse(); }
+
+static QColor background_of(WindowRep& w) {
+    String v;
+    if (w.style_ != nil &&
+        (w.style_->find_attribute("background", v) || w.style_->find_attribute("Background", v))) {
+        const Color* c = Color::lookup(w.display_, v);
+        if (c != nil) return qt_color(c);
+    }
+    return Qt::white;
+}
+
+/* IVQT_GRAB=file: save the first repaired top-level window's pixels to file,
+ * with its 2.6 subwindows composited, and exit -- a headless check for
+ * programs whose own main() has no grab mode. */
+static void grab_if_asked(Window* w) {
+    static const char* file = getenv("IVQT_GRAB");
+    if (file == nullptr || w->rep()->toplevel_ != w) return;
+    QTimer::singleShot(0, [w]() {
+        WindowWidget* wid = w->rep()->widget_;
+        if (wid == nullptr) return;
+        QImage img(wid->size() * wid->devicePixelRatioF(), QImage::Format_ARGB32);
+        img.setDevicePixelRatio(wid->devicePixelRatioF());
+        wid->render(&img);
+        exit(img.save(file) ? 0 : 1);
+    });
+}
+
+void Window::repair() {
+    WindowRep& w = *rep_;
+    CanvasRep& c = *w.canvas_->rep();
+    if (!c.damaged_ || w.widget_ == nullptr) return;
+    c.damaged_ = false;
+    c.fit_image();
+    QPainter p(&c.image_);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.fillRect(QRectF(0, 0, c.pwidth_, c.pheight_), background_of(w));
+    c.painter_ = &p;
+    w.glyph_->draw(w.canvas_, w.allocation_);
+    c.painter_ = nullptr;
+    p.end();
+    w.widget_->update();
+    grab_if_asked(this);
+}
+
+void Window::offset_from_toplevel(PixelCoord& dx, PixelCoord& dy) {
+    WindowRep& w = *rep_;
+    dx = dy = 0;
+    if (w.widget_ == nullptr) return;
+    QWidget* wid = w.widget_;
+    QPoint p = wid->mapTo(wid->window(), QPoint(0, 0));
+    dx = p.x();
+    dy = p.y();
+}
+
+void Window::configure() { }
+
+/* as X: the canvas takes the glyph's natural size unless already sized */
+void Window::default_geometry() {
+    WindowRep& w = *rep_;
+    w.glyph_->request(w.shape_);
+    if (w.canvas_->pwidth() <= 0 || w.canvas_->pheight() <= 0) {
+        Display* d = w.display_;
+        w.canvas_->psize(
+            d->to_pixels(w.shape_.x_requirement().natural()),
+            d->to_pixels(w.shape_.y_requirement().natural())
+        );
+    }
+}
+
+void Window::compute_geometry() {
+    WindowRep& w = *rep_;
+    if (!w.placed_) return;
+    Display* d = w.display_;
+    int pw = w.canvas_->pwidth(), ph = w.canvas_->pheight();
+    w.xpos_ = d->to_pixels(w.left_) - int(w.xalign_ * pw);
+    w.ypos_ = d->pheight() - d->to_pixels(w.bottom_) - ph + int(w.yalign_ * ph);
+}
+
+void Window::set_attributes() { }
+void Window::set_props() { }
+
+void Window::do_map() {
+    WindowRep& w = *rep_;
+    if (w.placed_) w.widget_->move(w.xpos_, w.ypos_);
+    w.widget_->show();
+    w.widget_->raise();
+    w.mapped_ = true;
+}
+
+/* ManagedWindow */
+
+class ManagedWindowRep {
+public:
+    ManagedWindow* icon_ = nullptr;
+    Bitmap* icon_bitmap_ = nullptr;
+    Bitmap* icon_mask_ = nullptr;
+    Window* group_leader_ = nullptr;
+    Window* transient_for_ = nullptr;
+};
+
+ManagedWindow::ManagedWindow(Glyph* g) : Window(g) { rep_ = new ManagedWindowRep; }
+ManagedWindow::~ManagedWindow() { delete rep_; }
+
+void ManagedWindow::icon(ManagedWindow* i) { rep_->icon_ = i; }
+ManagedWindow* ManagedWindow::icon() const { return rep_->icon_; }
+void ManagedWindow::icon_bitmap(Bitmap* b) { rep_->icon_bitmap_ = b; }
+Bitmap* ManagedWindow::icon_bitmap() const { return rep_->icon_bitmap_; }
+void ManagedWindow::icon_mask(Bitmap* b) { rep_->icon_mask_ = b; }
+Bitmap* ManagedWindow::icon_mask() const { return rep_->icon_mask_; }
+
+void ManagedWindow::iconify() {
+    QWidget* wid = Window::rep()->widget_;
+    if (wid != nullptr) wid->showMinimized();
+}
+
+void ManagedWindow::deiconify() {
+    QWidget* wid = Window::rep()->widget_;
+    if (wid != nullptr) wid->showNormal();
+}
+
+static void set_handler(Handler*& slot, Handler* h) {
+    Resource::ref(h);
+    Resource::unref(slot);
+    slot = h;
+}
+
+void ManagedWindow::focus_event(Handler* in, Handler* out) {
+    set_handler(Window::rep()->focus_in_, in);
+    set_handler(Window::rep()->focus_out_, out);
+}
+
+void ManagedWindow::wm_delete(Handler* h) { set_handler(Window::rep()->wm_delete_, h); }
+
+void ManagedWindow::resize() {
+    default_geometry();
+    Window::resize();
+}
+
+void ManagedWindow::compute_geometry() { Window::compute_geometry(); }
+
+/* the title, from the style's "title" or "name", else the session's name */
+void ManagedWindow::set_props() {
+    WindowRep& w = *Window::rep();
+    String v;
+    QString title;
+    if (w.style_ != nil && (w.style_->find_attribute("title", v) || w.style_->find_attribute("name", v))) {
+        title = QString::fromUtf8(v.string(), v.length());
+    } else {
+        title = QString::fromUtf8(Session::instance()->name());
+    }
+    if (w.widget_ != nullptr) w.widget_->setWindowTitle(title);
+}
+
+ApplicationWindow::ApplicationWindow(Glyph* g) : ManagedWindow(g) { _otherdisplay = nil; }
+
+ApplicationWindow::ApplicationWindow(Glyph* g, const char* display) : ManagedWindow(g) {
+    _otherdisplay = display;
+}
+
+ApplicationWindow::~ApplicationWindow() { }
+void ApplicationWindow::compute_geometry() { ManagedWindow::compute_geometry(); }
+void ApplicationWindow::set_props() { ManagedWindow::set_props(); }
+void ApplicationWindow::set_attributes() { }
+
+TopLevelWindow::TopLevelWindow(Glyph* g) : ManagedWindow(g) { }
+TopLevelWindow::~TopLevelWindow() { }
+void TopLevelWindow::group_leader(Window* w) { ManagedWindow::rep()->group_leader_ = w; }
+Window* TopLevelWindow::group_leader() const { return ManagedWindow::rep()->group_leader_; }
+void TopLevelWindow::set_props() { ManagedWindow::set_props(); }
+
+TransientWindow::TransientWindow(Glyph* g) : TopLevelWindow(g) { }
+TransientWindow::~TransientWindow() { }
+void TransientWindow::transient_for(Window* w) { ManagedWindow::rep()->transient_for_ = w; }
+Window* TransientWindow::transient_for() const { return ManagedWindow::rep()->transient_for_; }
+void TransientWindow::configure() { Window::configure(); }
+void TransientWindow::set_attributes() { Window::rep()->flags_ = Qt::Dialog; }
+
+PopupWindow::PopupWindow(Glyph* g) : Window(g) { }
+PopupWindow::~PopupWindow() { }
+void PopupWindow::set_attributes() { Window::rep()->flags_ = Qt::Popup; }
+
+IconWindow::IconWindow(Glyph* g) : ManagedWindow(g) { }
+IconWindow::~IconWindow() { }
+void IconWindow::do_map() { }
