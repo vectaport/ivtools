@@ -254,9 +254,32 @@ void WindowWidget::paintEvent(QPaintEvent*) {
 
 /* WindowRep */
 
+/* Keeps its one child, the canvas, inside its contents rect, which for a
+ * top-level widget excludes the screen's safe-area margins. */
+class SafeAreaHost : public QWidget {
+protected:
+    void resizeEvent(QResizeEvent*) override {
+        for (QObject* o : children()) {
+            QWidget* c = qobject_cast<QWidget*>(o);
+            if (c != nullptr) c->setGeometry(contentsRect());
+        }
+    }
+};
+
+QWidget* WindowRep::top() const {
+    return host_ != nullptr ? host_ : widget_;
+}
+
+/* On iOS a top-level window gets the whole screen, status bar and all, so
+ * the canvas goes in a SafeAreaHost. */
 void WindowRep::do_bind(Window* w, QWidget* parent, int x, int y) {
-    widget_ = new WindowWidget(w, parent);
-    if (parent == nullptr) widget_->setWindowFlags(flags_);
+    if (parent == nullptr && QGuiApplication::platformName() == "ios") {
+        host_ = new SafeAreaHost;
+        widget_ = new WindowWidget(w, host_);
+    } else {
+        widget_ = new WindowWidget(w, parent);
+        if (parent == nullptr) widget_->setWindowFlags(flags_);
+    }
     CanvasRep& c = *canvas_->rep();
     c.widget_ = widget_;
     c.window_ = w;
@@ -267,7 +290,7 @@ void WindowRep::do_bind(Window* w, QWidget* parent, int x, int y) {
         if (std::find(list.begin(), list.end(), w) == list.end()) list.push_back(w);
     };
     c.fit_image();
-    widget_->setGeometry(x, y, canvas_->pwidth(), canvas_->pheight());
+    if (host_ == nullptr) widget_->setGeometry(x, y, canvas_->pwidth(), canvas_->pheight());
 }
 
 void WindowRep::unbind() {
@@ -278,9 +301,10 @@ void WindowRep::unbind() {
     std::vector<Window*>& list = display_->rep()->damaged_;
     list.erase(std::remove(list.begin(), list.end(), window_), list.end());
     widget_->detach();
-    widget_->hide();
-    widget_->deleteLater();
+    top()->hide();
+    top()->deleteLater();
     widget_ = nullptr;
+    host_ = nullptr;
     mapped_ = false;
 }
 
@@ -400,7 +424,7 @@ void Window::map() {
 
 void Window::unmap() {
     WindowRep& w = *rep_;
-    if (w.widget_ != nullptr) w.widget_->hide();
+    if (w.widget_ != nullptr) w.top()->hide();
     w.mapped_ = false;
 }
 
@@ -422,21 +446,23 @@ void Window::bind() {
 void Window::unbind() { rep_->unbind(); }
 boolean Window::bound() const { return rep_->widget_ != nullptr; }
 
-void Window::raise() { if (rep_->widget_) rep_->widget_->raise(); }
-void Window::lower() { if (rep_->widget_) rep_->widget_->lower(); }
+void Window::raise() { if (rep_->widget_) rep_->top()->raise(); }
+void Window::lower() { if (rep_->widget_) rep_->top()->lower(); }
 
 void Window::move(Coord left, Coord bottom) {
     place(left, bottom);
     WindowRep& w = *rep_;
     if (w.widget_ != nullptr) {
         default_geometry();
-        w.widget_->move(w.xpos_, w.ypos_);
+        w.top()->move(w.xpos_, w.ypos_);
     }
 }
 
 void Window::resize() {
     WindowRep& w = *rep_;
-    if (w.widget_ != nullptr) w.widget_->resize(w.canvas_->pwidth(), w.canvas_->pheight());
+    if (w.widget_ != nullptr && w.host_ == nullptr) {
+        w.widget_->resize(w.canvas_->pwidth(), w.canvas_->pheight());
+    }
 }
 
 void Window::receive(const Event& e) {
@@ -590,9 +616,13 @@ void Window::set_props() { }
 
 void Window::do_map() {
     WindowRep& w = *rep_;
-    if (w.placed_) w.widget_->move(w.xpos_, w.ypos_);
-    w.widget_->show();
-    w.widget_->raise();
+    if (w.host_ != nullptr) {
+        w.host_->showMaximized();
+    } else {
+        if (w.placed_) w.widget_->move(w.xpos_, w.ypos_);
+        w.widget_->show();
+    }
+    w.top()->raise();
     w.mapped_ = true;
     type_if_asked(this);
 }
@@ -619,12 +649,12 @@ void ManagedWindow::icon_mask(Bitmap* b) { rep_->icon_mask_ = b; }
 Bitmap* ManagedWindow::icon_mask() const { return rep_->icon_mask_; }
 
 void ManagedWindow::iconify() {
-    QWidget* wid = Window::rep()->widget_;
+    QWidget* wid = Window::rep()->widget_ != nullptr ? Window::rep()->top() : nullptr;
     if (wid != nullptr) wid->showMinimized();
 }
 
 void ManagedWindow::deiconify() {
-    QWidget* wid = Window::rep()->widget_;
+    QWidget* wid = Window::rep()->widget_ != nullptr ? Window::rep()->top() : nullptr;
     if (wid != nullptr) wid->showNormal();
 }
 
@@ -693,7 +723,7 @@ void ManagedWindow::set_props() {
     } else {
         title = QString::fromUtf8(Session::instance()->name());
     }
-    if (w.widget_ != nullptr) w.widget_->setWindowTitle(title);
+    if (w.widget_ != nullptr) w.top()->setWindowTitle(title);
 }
 
 ApplicationWindow::ApplicationWindow(Glyph* g) : ManagedWindow(g) { _otherdisplay = nil; }

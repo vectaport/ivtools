@@ -65,7 +65,11 @@ public:
     Window* toplevel_ = nullptr;
 
     WindowWidget* widget_ = nullptr;
+    QWidget* host_ = nullptr;         /* holds widget_ inside the safe area */
     Qt::WindowFlags flags_ = Qt::Window;
+
+    /* the widget the window system sees: host_ if any, else widget_ */
+    QWidget* top() const;
     bool mapped_ = false;
     bool sized_ = false;
 

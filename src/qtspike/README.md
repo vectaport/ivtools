@@ -44,6 +44,34 @@ installed `libIV` and Python's PIL:
 ./x11/compare-dclock.sh compare-dclock.png  # the installed X11 dclock beside the Qt one
 ```
 
+### iPad simulator
+
+`dclock` and `ivtree` also build as iOS apps. That takes a Qt built for
+the simulator, static as all iOS Qt is, which needs the desktop Qt above as
+its host:
+
+```bash
+mkdir build-qt-iossim && cd build-qt-iossim
+/path/to/qt-everywhere-src-6.x/qtbase/configure -platform macx-ios-clang \
+    -sdk iphonesimulator -qt-host-path /path/to/Qt6 -prefix /path/to/Qt6-iossim \
+    -release -nomake examples -nomake tests -- -DCMAKE_OSX_ARCHITECTURES=arm64
+cmake --build . --parallel && cmake --install .
+```
+
+Then configure the spike with that Qt's `qt-cmake`, build an app, and run
+it in a booted iPad simulator:
+
+```bash
+/path/to/Qt6-iossim/bin/qt-cmake -S . -B build-iossim -G Xcode \
+    -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64
+cmake --build build-iossim --target dclock -- -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO
+xcrun simctl install booted build-iossim/Debug-iphonesimulator/dclock.app
+xcrun simctl launch booted org.ivtools.dclock
+```
+
+`qtspike` itself is left out of the iOS build, since its tests are
+chosen from a command line an iOS app doesn't get.
+
 ## What is here
 
 | File | Role |
@@ -340,3 +368,25 @@ and the three earlier suites, run clean under AddressSanitizer.
   and bitmap cursors. comdraw, and so dlgviewer, also draw through
   `OverlayPainter`, whose raster and stencil paths still call Xlib
   directly.
+
+## On the iPad simulator
+
+dclock runs on the iPad simulator with no change to its sources and only
+two to the backend.
+
+- **The event loop needed nothing.** `Session::run` never calls
+  `QApplication::exec()`; it nests `QEventLoop`s through `QtDispatcher`.
+  Qt's iOS event dispatcher treats the outermost `QEventLoop::exec()` as
+  the root loop wherever it starts: it jumps into the UIKit run loop and
+  back out when that loop exits. `Session`'s loop runs under
+  `UIApplicationMain` as it is.
+- **A top-level window gets the screen.** iOS has no window placement or
+  sizes, so a top-level `Window` maps maximized, and its X geometry is
+  ignored.
+- **The canvas keeps out of the status bar.** A maximized widget covers
+  the status bar and home indicator. Each top-level canvas sits in a
+  `SafeAreaHost`, which holds it to its contents rect, the screen less
+  the safe-area margins.
+- **Rotation is a resize.** Turning the iPad arrives as a configure event,
+  and dclock's own `Resize()` re-lays the digits out for landscape.
+

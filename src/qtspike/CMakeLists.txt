@@ -49,9 +49,27 @@ target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
 target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
 target_link_libraries(ivqt PUBLIC Qt6::Widgets)
 
-add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
-    reentertest.cpp)
-target_link_libraries(qtspike PRIVATE ivqt)
+# The test driver needs a command line, which an iOS app doesn't have.
+if(NOT IOS)
+    add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
+        reentertest.cpp)
+    target_link_libraries(qtspike PRIVATE ivqt)
+endif()
+
+# An InterViews program: a plain executable on the desktop, an app bundle
+# on iOS, where qt_add_executable also pulls in the static platform plugin.
+function(iv_program name)
+    if(IOS)
+        qt_add_executable(${name} MACOSX_BUNDLE ${ARGN})
+        set_target_properties(${name} PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER org.ivtools.${name}
+            MACOSX_BUNDLE_BUNDLE_NAME ${name}
+            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    else()
+        add_executable(${name} ${ARGN})
+    endif()
+    target_link_libraries(${name} PRIVATE ivqt)
+endfunction()
 
 # dclock, its sources unmodified, on the 2.6 Interactor and Painter
 set(DCLOCK_SRCS clocktime data dclock dface digit segment)
@@ -60,15 +78,13 @@ foreach(f ${DCLOCK_SRCS})
     list(APPEND DCLOCK_FILES ${IVSRC}/dclock/${f}.c)
 endforeach()
 set_source_files_properties(${DCLOCK_FILES} PROPERTIES LANGUAGE CXX)
-add_executable(dclock ${DCLOCK_FILES})
-target_link_libraries(dclock PRIVATE ivqt)
+iv_program(dclock ${DCLOCK_FILES})
 # what imake's Use_2_6() adds
 target_include_directories(dclock PRIVATE ${IVSRC}/include/IV-2_6)
 target_compile_definitions(dclock PRIVATE iv2_6_compatible)
 
 # x11/xtree.cpp, unmodified: Session, ApplicationWindow and run_window on Qt
-add_executable(ivtree x11/xtree.cpp tree.cpp)
-target_link_libraries(ivtree PRIVATE ivqt)
+iv_program(ivtree x11/xtree.cpp tree.cpp)
 
 # -DQTSPIKE_ASAN=ON builds the spike and the InterViews sources it compiles
 # with AddressSanitizer; Qt itself stays uninstrumented.
