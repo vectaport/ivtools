@@ -2418,18 +2418,23 @@ delete_test=func(
   ok=ok && allgone2;
 
   /* --- replaying c1's saved script, :grid and :sid included, after it was
-     deleted revives the tombstone: grid(id) resolves the new comp and the
-     id leaves grid(:del). --- */
+     deleted is a local create carrying a tombstoned id, so it gets a fresh
+     id: grid(id) stays nil and the id stays in grid(:del). Revival is left
+     to creates arriving over a link and to restore_grid(). --- */
   if(ok :then
     remote(sock1 print("ellipse(158,245,80,80 :grid %c%s%c :sid %c%s%c)" 34 full1 34 34 sid1 34 :str)));
-  recreated=ok && remote(sock1 print("grid(%c%s%c)!=nil" 34 id1 34 :str))==true;
-  print("delete: replayed c1 resolves by grid(id)=%v\n" recreated :err);
-  if(ok && !recreated :then print("delete: FAIL replayed c1 not attached to its grid id\n" :err));
-  ok=ok && recreated;
-  undeleted=ok && remote(sock1 delcheck)==false;
-  print("delete: replayed c1 no longer in grid(:del)=%v\n" undeleted :err);
-  if(ok && !undeleted :then print("delete: FAIL replayed c1 still in grid(:del)\n" :err));
-  ok=ok && undeleted;
+  created=ok && remote(sock1 "size(grid(:table))")==1;
+  print("delete: replayed c1 lands in ds1's grid table=%v\n" created :err);
+  if(ok && !created :then print("delete: FAIL replayed c1 not in ds1's grid table\n" :err));
+  ok=ok && created;
+  fresh=ok && remote(sock1 print("grid(%c%s%c)==nil" 34 id1 34 :str))==true;
+  print("delete: replayed c1 does not resolve by its deleted grid(id)=%v\n" fresh :err);
+  if(ok && !fresh :then print("delete: FAIL replayed c1 revived its deleted grid id\n" :err));
+  ok=ok && fresh;
+  stilldel=ok && remote(sock1 delcheck)==true;
+  print("delete: deleted c1 id still in grid(:del)=%v\n" stilldel :err);
+  if(ok && !stilldel :then print("delete: FAIL deleted c1 id left grid(:del)\n" :err));
+  ok=ok && stilldel;
 
   /* --- tear both down --- */
   remote(sock1 "exit" :nowait);close(sock1);
