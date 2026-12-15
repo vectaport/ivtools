@@ -446,6 +446,32 @@ ds2-to-ds1 leg is what tests that: with the exclusion wrong the change
 ping-pongs between the two nodes forever, so the symptom is this test
 hanging rather than failing an assertion.
 
+### pastegroup
+
+**What:** two drawservs, ds1 linked to ds2. ds1 builds and pastes
+`picture(rect(... :hp 3) picture(ellipse(... :d 2) :e 5) :team 9)`, a group
+nesting a second group, and the test follows its four grid ids through the
+commands that act on them. A third node, linked last, checks what a new link
+is sent.
+
+**Checks:**
+- both nodes hold the same four ids, and on ds2 each names the comp in the
+  same place in the tree, with `.team`, `.hp`, `.e` and `.d` intact
+- `setattr()` on the rect from ds1 reaches ds2, and on the ellipse from ds2
+  reaches ds1
+- `select()` of the rect on ds2 selects it there and leaves its row
+  `NotSelected` on both nodes: a child's id is only a name, and the lock is
+  the top-level group's
+- `dup()` on ds1 gives the copy four new ids, and ds2 receives it whole
+- `delete()` of the group on ds1 tombstones all four ids on both nodes, and
+  `undo()` on ds1 revives all four there
+- ds3, linked to ds1 afterward, receives both groups whole, ids included
+
+**Purpose:** a group's text is `picture(...)` holding each child's own text,
+and `DrawServ::add_grid()` gives every descendant an id, which travels as
+`:grid`/`:sid` among that child's keywords. Without it a child has no name on
+the far node, and `setattr()` on it never crosses.
+
 ### kids
 
 **What:** four drawservs in a star on the hub, each one taught the real

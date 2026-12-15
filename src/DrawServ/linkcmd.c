@@ -903,45 +903,22 @@ const char* LinkDupCmd::dist_script() {
     boolean scripted = false;
     uuid_t grid, sid;
 
-    static int grid_sym = symbol_add("grid");
-    static int sid_sym = symbol_add("sid");
-
     Iterator it;
     for (cb->First(it); !cb->Done(it); cb->Next(it)) {
         OverlayComp* comp = (OverlayComp*)cb->GetComp(it);
         if (!comp) continue;
 
-        /* clear Copy()'s carried-over :grid/:sid so add_grid() mints a
-           fresh identity instead of reusing the original's. */
-        AttributeList* al = comp->GetAttributeList();
-        if (al) {
-            Attribute* a = al->GetAttr(grid_sym);
-            if (a) al->Remove(a);
-            a = al->GetAttr(sid_sym);
-            if (a) al->Remove(a);
-        }
-
-        /* add_grid() never clears grid/sid itself, so each duplicate needs
-           its own cleared pair rather than the previous one's. */
+        /* add_grid() replaces the ids Copy() carried over at every depth;
+           each duplicate needs its own cleared pair. */
         uuid_clear(grid);
         uuid_clear(sid);
         drawserv->add_grid(comp, grid, sid);
 
-        Creator* creator = unidraw->GetCatalog()->GetCreator();
-        OverlayScript* scripter = (OverlayScript*)
-            creator->Create(Combine(comp->GetClassId(), SCRIPT_VIEW));
-        if (scripter) {
-            scripter->SetSubject(comp);
-            /* a group's Definition() reads its child views from _views,
-               which only Update() populates -- without it a duplicated
-               group would script as empty. */
-            scripter->Update();
-            if (comp->IsA(OVRASTER_COMP))
-                ((RasterScript*)scripter)->SetCommandSerialize(true);
+        std::ostringstream compbuf;
+        if (drawserv->script_comp(comp, compbuf)) {
             if (scripted) sbuf << ';';
             else scripted = true;
-            scripter->Definition(sbuf);
-            delete scripter;
+            sbuf << compbuf.str();
         }
     }
 

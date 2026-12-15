@@ -178,6 +178,11 @@ public:
     static void format(const char* fmt) { delete _format; _format = strnew(fmt); }
     // set global format string
 
+    static boolean readonly_children() { return _readonly_children; }
+    // true if a picture's children marked :readonly are written too
+    static void readonly_children(boolean flag) { _readonly_children = flag; }
+    // write (true) or skip (false, the default) a picture's :readonly children
+
 protected:
     virtual void FillBg(ostream& out);
     virtual void Brush(ostream& out);
@@ -201,6 +206,7 @@ protected:
 
     static boolean _ptlist_parens;
     static char* _format;
+    static boolean _readonly_children;
 };
 
 //: composite version of OverlayScript.
