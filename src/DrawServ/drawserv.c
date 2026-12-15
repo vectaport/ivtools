@@ -1546,15 +1546,12 @@ void DrawServ::restore_grid(OverlayComp* comp, uuid_t id, uuid_t selector) {
     graphicid->selector(selector);
     graphicid->selected(LinkSelection::NotSelected);
     graphicid->deleted(false);
-    add_child_grids(comp, selector, true);
+    add_child_grids(comp, selector);
 }
 
 boolean DrawServ::add_grid(OverlayComp* comp, uuid_t grid, uuid_t sid) {
-    /* only a peer's create may revive a tombstoned id. */
-    boolean incoming = DrawServHandler::current() &&
-	DrawServHandler::current()->drawlink();
-    boolean original = add_one_grid(comp, grid, sid, nil, incoming);
-    add_child_grids(comp, sid, incoming);
+    boolean original = add_one_grid(comp, grid, sid, nil);
+    add_child_grids(comp, sid);
     return original;
 }
     
@@ -1575,7 +1572,7 @@ void DrawServ::send_line(DrawLink* link, const char* cmdstring) {
 }
 
 boolean DrawServ::add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
-			       unsigned char* owner, boolean revive) {
+			       unsigned char* owner) {
     boolean original = false;
     static int grid_sym = symbol_add("grid");
     static int sid_sym = symbol_add("sid");
@@ -1596,14 +1593,13 @@ boolean DrawServ::add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
 	
     }
     
-    /* an id another comp holds was carried over by Copy(): this comp is a
-       new graphic and needs an id of its own. */
-    /* a tombstoned id is kept only when reviving it. */
+    /* an id live on another comp was carried over by Copy(): this comp is
+       a new graphic and needs an id of its own. */
     if (!uuid_is_null(grid)) {
 	void *ptr = nil;
 	if (gridtable()->find(ptr, uuid_key(grid))) {
 	    GraphicId* graphicid = (GraphicId*)ptr;
-	    if (graphicid->deleted() ? !revive : graphicid->grcomp() != comp) {
+	    if (!graphicid->deleted() && graphicid->grcomp() != comp) {
 		uuid_clear(grid);
 		uuid_clear(sid);
 	    }
@@ -1676,8 +1672,7 @@ boolean DrawServ::add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
     return original;
 }
 
-void DrawServ::add_child_grids(OverlayComp* comp, uuid_t owner,
-			       boolean revive) {
+void DrawServ::add_child_grids(OverlayComp* comp, uuid_t owner) {
     if (!comp || !comp->IsA(OVERLAYS_COMP)) return;
     OverlaysComp* comps = (OverlaysComp*)comp;
     Iterator i;
@@ -1685,8 +1680,8 @@ void DrawServ::add_child_grids(OverlayComp* comp, uuid_t owner,
 	OverlayComp* child = (OverlayComp*)comps->GetComp(i);
 	uuid_t grid; uuid_clear(grid);
 	uuid_t sid; uuid_clear(sid);
-	add_one_grid(child, grid, sid, owner, revive);
-	add_child_grids(child, owner, revive);
+	add_one_grid(child, grid, sid, owner);
+	add_child_grids(child, owner);
     }
 }
 

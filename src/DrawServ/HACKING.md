@@ -90,11 +90,14 @@ id (`DrawServ::nested_grid()`). So a child selected by script is
 restyled locally only, and a command that names its own target, such as
 `setattr()`, is how a child is changed on every node.
 
-`add_grid()` also replaces an id that `Copy()` carried over, whether
-that id is live or tombstoned. A duplicate or a pasted copy then gets
-ids of its own at every depth. Only a create arriving over a link
-(`DrawServHandler::current()->drawlink()`) revives a tombstoned id. A
-local undo of a delete revives its ids through `restore_grid()` instead.
+`add_grid()` also replaces an id that `Copy()` carried over from a
+graphic still on the canvas. A duplicate or a pasted copy then gets ids
+of its own at every depth.
+
+A create that names a tombstoned id, such as a deleted graphic's saved
+script replayed with its `:grid` and `:sid`, revives that id instead.
+A GUI paste never reaches `add_grid()` with a carried id: its clipboard
+is filled during `Interpret()`, after `DrawServ::ExecuteCmd()` has run.
 
 `script_comp()` writes a child marked `:readonly` too, by setting
 `OverlayScript::readonly_children()` while it writes. A saved file still

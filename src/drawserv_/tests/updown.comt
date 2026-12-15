@@ -2418,23 +2418,18 @@ delete_test=func(
   ok=ok && allgone2;
 
   /* --- replaying c1's saved script, :grid and :sid included, after it was
-     deleted is a local create carrying a tombstoned id, so it gets a fresh
-     id: grid(id) stays nil and the id stays in grid(:del). Revival is left
-     to creates arriving over a link and to restore_grid(). --- */
+     deleted revives the tombstone: grid(id) resolves the new comp and the
+     id leaves grid(:del). --- */
   if(ok :then
     remote(sock1 print("ellipse(158,245,80,80 :grid %c%s%c :sid %c%s%c)" 34 full1 34 34 sid1 34 :str)));
-  created=ok && remote(sock1 "size(grid(:table))")==1;
-  print("delete: replayed c1 lands in ds1's grid table=%v\n" created :err);
-  if(ok && !created :then print("delete: FAIL replayed c1 not in ds1's grid table\n" :err));
-  ok=ok && created;
-  fresh=ok && remote(sock1 print("grid(%c%s%c)==nil" 34 id1 34 :str))==true;
-  print("delete: replayed c1 does not resolve by its deleted grid(id)=%v\n" fresh :err);
-  if(ok && !fresh :then print("delete: FAIL replayed c1 revived its deleted grid id\n" :err));
-  ok=ok && fresh;
-  stilldel=ok && remote(sock1 delcheck)==true;
-  print("delete: deleted c1 id still in grid(:del)=%v\n" stilldel :err);
-  if(ok && !stilldel :then print("delete: FAIL deleted c1 id left grid(:del)\n" :err));
-  ok=ok && stilldel;
+  recreated=ok && remote(sock1 print("grid(%c%s%c)!=nil" 34 id1 34 :str))==true;
+  print("delete: replayed c1 resolves by grid(id)=%v\n" recreated :err);
+  if(ok && !recreated :then print("delete: FAIL replayed c1 not attached to its grid id\n" :err));
+  ok=ok && recreated;
+  undeleted=ok && remote(sock1 delcheck)==false;
+  print("delete: replayed c1 no longer in grid(:del)=%v\n" undeleted :err);
+  if(ok && !undeleted :then print("delete: FAIL replayed c1 still in grid(:del)\n" :err));
+  ok=ok && undeleted;
 
   /* --- tear both down --- */
   remote(sock1 "exit" :nowait);close(sock1);
@@ -3031,28 +3026,6 @@ pastegroup_test=func(
   print("pastegroup: ds3 linked last has both groups whole = %v\n" late :err);
   if(ok && !late :then print("pastegroup: FAIL a late-joining node did not receive the groups whole\n" :err));
   ok=ok && late;
-
-  /* --- a local create carrying a deleted graphic's id, as a pasted copy
-     of it does, gets an id of its own: the tombstone stays dead --- */
-  remote(sock1 "x=rect(200,10,240,40)");
-  xid=remote(sock1 "x.grid");
-  xsid=remote(sock1 "x.sid");
-  cnt=0;
-  while(ok && remote(sock2 print("grid(%c%s%c).grid" 34 xid 34 :str))!=xid && cnt<timeout usleep(poll_usec);cnt++);
-  remote(sock1 "select(x)");
-  remote(sock1 "delete(x)");
-  delbefore=remote(sock1 "size(grid(:del))");
-  remote(sock1 print("y=rect(200,50,240,80 :grid %c%s%c :sid %c%s%c)" 34 xid 34 34 xsid 34 :str));
-  yid=remote(sock1 "y.grid");
-  cnt=0;
-  while(ok && remote(sock2 print("grid(%c%s%c).grid" 34 yid 34 :str))!=yid && cnt<timeout usleep(poll_usec);cnt++);
-  fresh=ok && type(yid)==`StringType && yid!=xid &&
-    remote(sock1 "size(grid(:del))")==delbefore &&
-    remote(sock2 print("grid(%c%s%c).grid" 34 yid 34 :str))==yid &&
-    remote(sock2 print("grid(%c%s%c).grid" 34 xid 34 :str))!=xid;
-  print("pastegroup: a create carrying a tombstoned id gets its own = %v\n" fresh :err);
-  if(ok && !fresh :then print("pastegroup: FAIL a local create revived a deleted graphic's id\n" :err));
-  ok=ok && fresh;
 
   /* --- a :readonly child still crosses: a file save leaves it out, a
      peer needs every child that has an id --- */

@@ -391,13 +391,12 @@ protected:
   // keeps link alive across the reactor pumping inside write_full()
 
   boolean add_one_grid(OverlayComp* comp, uuid_t grid, uuid_t sid,
-		       unsigned char* owner, boolean revive);
+		       unsigned char* owner);
   // add_grid() for comp alone; a nil owner marks a top-level comp, whose
   // minted id this session owns and holds selected, and otherwise owner
   // is the session id a minted descendant's id is recorded under.
-  // revive keeps a tombstoned id comp carries; otherwise it is replaced.
 
-  void add_child_grids(OverlayComp* comp, uuid_t owner, boolean revive);
+  void add_child_grids(OverlayComp* comp, uuid_t owner);
   // add_one_grid() for every descendant of comp.
 
 public:
