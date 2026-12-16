@@ -2430,6 +2430,12 @@ delete_test=func(
   print("delete: replayed c1 no longer in grid(:del)=%v\n" undeleted :err);
   if(ok && !undeleted :then print("delete: FAIL replayed c1 still in grid(:del)\n" :err));
   ok=ok && undeleted;
+  /* a replay begun on ds1 is a local create, so it reaches ds2 even over
+     ds1's only link, reviving the id there too. */
+  replayed2=ok && grid_has_id(:gh_sock sock2 :gh_id id1);
+  print("delete: replayed c1 relayed to ds2=%v\n" replayed2 :err);
+  if(ok && !replayed2 :then print("delete: FAIL replayed c1 stayed local to ds1\n" :err));
+  ok=ok && replayed2;
 
   /* --- tear both down --- */
   remote(sock1 "exit" :nowait);close(sock1);
