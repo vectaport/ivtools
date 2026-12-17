@@ -3084,10 +3084,10 @@ replaychain_test=func(
   print("replaychain: c=%v created on ds0 reaches ds2=%v\n" id ok :err);
   if(!ok :then print("replaychain: FAIL circle did not cross the chain\n" :err));
 
-  full=nil;sid=nil;
+  full=nil;csid=nil;
   if(ok :then
     full=remote(s0 print("attrlist(grid(%c%s%c)).grid" 34 id 34 :str));
-    sid=remote(s0 print("attrlist(grid(%c%s%c)).sid" 34 id 34 :str)));
+    csid=remote(s0 print("attrlist(grid(%c%s%c)).sid" 34 id 34 :str)));
 
   /* --- ds0 deletes it --- */
   if(ok :then
@@ -3099,7 +3099,7 @@ replaychain_test=func(
 
   /* --- ds2 replays ds0's saved script --- */
   if(ok :then
-    remote(s2 print("ellipse(158,245,80,80 :grid %c%s%c :sid %c%s%c)" 34 full 34 34 sid 34 :str)));
+    remote(s2 print("ellipse(158,245,80,80 :grid %c%s%c :sid %c%s%c)" 34 full 34 34 csid 34 :str)));
   back2=ok && grid_has_id(:gh_sock s2 :gh_id id);
   back1=ok && grid_has_id(:gh_sock s1 :gh_id id);
   back0=ok && grid_has_id(:gh_sock s0 :gh_id id);
