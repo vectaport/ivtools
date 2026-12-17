@@ -332,9 +332,14 @@ void DrawServ::ExecuteCmd(Command* cmd) {
     std::ostringstream sbuf;
     boolean oldflag = OverlayScript::ptlist_parens();
     OverlayScript::ptlist_parens(false);
+    /* arrived over a link, as opposed to a create or edit begun here */
+    boolean incoming = DrawServHandler::current() && DrawServHandler::current()->drawlink();
     switch (cmd->GetClassId()) {
     case PASTE_CMD:
       {
+	/* a create begun here goes to every link, even one that names an
+	   id already known, such as a replayed deleted graphic's script */
+	boolean send = !incoming || linklist()->Number()>1;
 	boolean scripted = false;
 	Clipboard* cb = cmd->GetClipboard();
 	if (cb) {
@@ -345,7 +350,7 @@ void DrawServ::ExecuteCmd(Command* cmd) {
 	    original = add_grid(comp, grid, sid);
 
 	    std::ostringstream compbuf;
-	    if (comp && (original || linklist()->Number()>1) &&
+	    if (comp && (original || send) &&
 		script_comp(comp, compbuf)) {
 	      if (scripted) 
 		sbuf << ';';
@@ -355,10 +360,15 @@ void DrawServ::ExecuteCmd(Command* cmd) {
 	    }
 	  }
 	}
-	if (original || linklist()->Number()>1) {
+	if (original || send) {
 	  if (!scripted)
 	    fprintf(stderr, "Failed attempt to generate script for a PASTE_CMD|OV_IMPORT_CMD\n");
 	}
+	/* leave out the link a create arrived on, not the one toward its
+	   :sid's creator, which a replay begun elsewhere may need to reach */
+	if (!incoming ||
+	    !linksid(DrawServHandler::current()->drawlink(), sid))
+	  uuid_copy(sid, sessionid());
 
 	Iterator it;
 	First(it);
@@ -515,7 +525,6 @@ void DrawServ::ExecuteCmd(Command* cmd) {
     
     /* a relayed command (arrived over a link) always keeps flowing, source
        still excluded, regardless of pause() -- only a local edit is held */
-    boolean incoming = DrawServHandler::current() && DrawServHandler::current()->drawlink();
     boolean reversible = cmd->Reversible();
     if (original || linklist()->Number()>0) {
       if (_paused && !incoming)

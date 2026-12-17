@@ -2430,6 +2430,12 @@ delete_test=func(
   print("delete: replayed c1 no longer in grid(:del)=%v\n" undeleted :err);
   if(ok && !undeleted :then print("delete: FAIL replayed c1 still in grid(:del)\n" :err));
   ok=ok && undeleted;
+  /* a replay begun on ds1 is a local create, so it reaches ds2 even over
+     ds1's only link, reviving the id there too. */
+  replayed2=ok && grid_has_id(:gh_sock sock2 :gh_id id1);
+  print("delete: replayed c1 relayed to ds2=%v\n" replayed2 :err);
+  if(ok && !replayed2 :then print("delete: FAIL replayed c1 stayed local to ds1\n" :err));
+  ok=ok && replayed2;
 
   /* --- tear both down --- */
   remote(sock1 "exit" :nowait);close(sock1);
@@ -3050,5 +3056,72 @@ pastegroup_test=func(
          drawserv_running(:ds_running_port ds2_port) ||
          drawserv_running(:ds_running_port ds3_port)) && cnt<50 usleep(100000);cnt++);
   print("pastegroup: nodes shut down\n" :err);
+
+  ok)
+
+/* replaychain test -- three nodes chained ds0--ds1--ds2.  A graphic created
+   on ds0 and deleted everywhere is revived by replaying its saved script,
+   :grid and :sid included, on ds2.  The replay has to reach ds0, the
+   session its :sid names, through ds1, and must not echo back to ds2 as a
+   second graphic under a new id. */
+replaychain_test=func(
+  poll_usec=200000;
+  timeout=30*1000000/poll_usec;
+
+  rc=ringpair_launch_chain(:tag "R" :chainlen 3 :base_port 20002);
+  if(!rc.ok :then
+    print("replaychain: FAIL chain did not come up (returned %v)\n" rc :err);
+    return(false));
+  ports=rc.ports;socks=rc.socks;
+  s0=at(socks 0);s1=at(socks 1);s2=at(socks 2);
+
+  /* --- ds0: one circle, seen at the far end --- */
+  remote(s0 "c=ellipse(158,245,80,80)");
+  cnt=0;
+  while(remote(s0 "size(grid(:table))")<1 && cnt<timeout usleep(poll_usec);cnt++);
+  id=remote(s0 "at(grid(:table) 0).grid");
+  ok=type(id)==`StringType && grid_has_id(:gh_sock s2 :gh_id id);
+  print("replaychain: c=%v created on ds0 reaches ds2=%v\n" id ok :err);
+  if(!ok :then print("replaychain: FAIL circle did not cross the chain\n" :err));
+
+  full=nil;csid=nil;
+  if(ok :then
+    full=remote(s0 print("attrlist(grid(%c%s%c)).grid" 34 id 34 :str));
+    csid=remote(s0 print("attrlist(grid(%c%s%c)).sid" 34 id 34 :str)));
+
+  /* --- ds0 deletes it --- */
+  if(ok :then
+    remote(s0 print("select(grid(%c%s%c))" 34 id 34 :str));
+    remote(s0 print("delete(grid(%c%s%c))" 34 id 34 :str)));
+  gone=ok && grid_lacks_id(:gh_sock s0 :gh_id id) && grid_lacks_id(:gh_sock s2 :gh_id id);
+  print("replaychain: c dropped on ds0 and ds2=%v\n" gone :err);
+  ok=ok && gone;
+
+  /* --- ds2 replays ds0's saved script --- */
+  if(ok :then
+    remote(s2 print("ellipse(158,245,80,80 :grid %c%s%c :sid %c%s%c)" 34 full 34 34 csid 34 :str)));
+  back2=ok && grid_has_id(:gh_sock s2 :gh_id id);
+  back1=ok && grid_has_id(:gh_sock s1 :gh_id id);
+  back0=ok && grid_has_id(:gh_sock s0 :gh_id id);
+  print("replaychain: replayed c revived on ds2=%v ds1=%v ds0=%v\n" back2 back1 back0 :err);
+  if(ok && !(back2&&back1&&back0) :then print("replaychain: FAIL replay did not reach every node under the same id\n" :err));
+  ok=ok && back2 && back1 && back0;
+
+  /* an echo back to ds2 would arrive as a copy and take a new id */
+  if(ok :then usleep(2000000));
+  n0=remote(s0 "size(grid(:table))");
+  n1=remote(s1 "size(grid(:table))");
+  n2=remote(s2 "size(grid(:table))");
+  single=ok && n0==1 && n1==1 && n2==1;
+  print("replaychain: one graphic on each node (ds0=%v ds1=%v ds2=%v)=%v\n" n0 n1 n2 single :err);
+  if(ok && !single :then print("replaychain: FAIL the replay was echoed into a second graphic\n" :err));
+  ok=ok && single;
+
+  /* --- tear down --- */
+  for(i=0 i<3 i++ remote(at(socks i) "exit" :nowait);close(at(socks i)));
+  for(i=0 i<3 i++
+    cnt=0;
+    while(drawserv_running(:ds_running_port at(ports i)) && cnt<50 usleep(100000);cnt++));
+  print("replaychain: nodes shut down\n" :err);
 
   ok)
