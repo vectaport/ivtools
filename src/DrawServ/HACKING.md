@@ -113,6 +113,9 @@ group's attributes. Its `:grid` and `:sid` are among them, so the far
 node registers the group under the same id. `group()` keeps any
 keyword as the group's attribute, which is what lets the id travel.
 The members keep their ids, and the group takes their lock.
+`group()` puts the members in canvas order, as the Structure menu's
+Group does, so the order the far node selects them in cannot change
+which one draws on top.
 
 `LinkUngroupCmd` sends the same bracket around `ungroup()`. The group's
 id is tombstoned on every node. Its children keep their ids and take
@@ -121,7 +124,8 @@ over the group's owner as their own.
 A group or ungroup needs the lock on what it acts on. `group()` works
 from the selection, which never holds a graphic another node owns.
 `ungroup(g)` can name a group directly, so one held elsewhere is left
-grouped, with a warning, rather than ungrouped here alone.
+grouped, with a warning, rather than ungrouped here alone. A group this
+node owns but has deselected is still held here, and ungroups.
 
 Undo stays on the node that undoes, as for a delete. Undoing a group
 tombstones the group's id. Undoing an ungroup revives it, with this

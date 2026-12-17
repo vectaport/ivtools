@@ -1189,7 +1189,11 @@ static void struct_target(DrawServ* drawserv, OverlayComp* comp, LinkStructTarge
     t.named = true;
     t.idstr = grid->idstr();
     uuid_copy(t.id, grid->id());
-    t.locallyowned = grid->selected() == LinkSelection::LocallySelected;
+    /* held here whether or not it is still selected here */
+    t.locallyowned = grid->selected() == LinkSelection::LocallySelected ||
+        (grid->selected() == LinkSelection::NotSelected &&
+         !uuid_is_null(grid->selector()) &&
+         uuid_compare(grid->selector(), drawserv->sessionid()) == 0);
     t.unlocked = grid->unlocked();
     t.relayable = t.locallyowned || t.unlocked;
     t.selectorkey = grid->selectorkey();

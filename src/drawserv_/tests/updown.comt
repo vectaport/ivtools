@@ -3149,8 +3149,9 @@ groupcmd_test=func(
   if(ok && !kept :then print("groupcmd: FAIL ds2 ungrouped a group ds1 holds\n" :err));
   ok=ok && kept;
 
-  /* --- ds1 ungroups it: the id is tombstoned, the members stay --- */
-  if(ok :then remote(sock1 print("ungroup(grid(%c%s%c))" 34 gid 34 :str)));
+  /* --- ds1 deselects, then ungroups it: still held there, so the id is
+     tombstoned and the members stay --- */
+  if(ok :then remote(sock1 print("select(:clear);ungroup(grid(%c%s%c))" 34 gid 34 :str)));
   dissolved=ok && grid_lacks_id(:gh_sock sock2 :gh_id gid) &&
     remote(sock1 print("grid(%c%s%c)" 34 gid 34 :str))==nil;
   delcheck=print("t=grid(:del);n=size(t);r=false;for(i=0 i<n i++ if(at(t i).grid==%c%s%c :then r=true));r" 34 gid 34 :str);

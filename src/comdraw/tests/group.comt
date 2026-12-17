@@ -5,7 +5,7 @@
 // members.  growgroup/trimgroup could only grow/trim an EXISTING group --
 // there was no way to bootstrap one from a selection until group().
 //
-// funcs: rect() select() group() ungroup() size() attrlist()
+// funcs: rect() select() group() ungroup() size() attrlist() at()
 ok=true
 
 // two rects, grouped into one group of two members.
@@ -30,6 +30,15 @@ select(r3 r4)
 g2=group(:team 9)
 ok=ok&&(attrlist(g2).team==9)
 print("group: attrlist(group(:team 9)).team==9 -> %v (got %v)\n" attrlist(g2).team==9 attrlist(g2).team)
+
+// members go in canvas order, whatever order they were selected in
+r5=rect(0,0, 20,20 :name "lo")
+r6=rect(10,10, 30,30 :name "hi")
+select(r6 r5)
+g3=group()
+first=attrlist(at(g3 0)).name
+ok=ok&&(first=="lo")
+print("group: attrlist(at(group() 0)).name==\"lo\" after select(r6 r5) -> %v (got %v)\n" first=="lo" first)
 
 print("group: %v\n" ok)
 ok
