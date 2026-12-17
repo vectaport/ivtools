@@ -364,9 +364,11 @@ void DrawServ::ExecuteCmd(Command* cmd) {
 	  if (!scripted)
 	    fprintf(stderr, "Failed attempt to generate script for a PASTE_CMD|OV_IMPORT_CMD\n");
 	}
-	/* a create begun here has no source link to leave out, whichever
-	   session its :sid names */
-	if (!incoming) uuid_clear(sid);
+	/* leave out the link a create arrived on, not the one toward its
+	   :sid's creator, which a replay begun elsewhere may need to reach */
+	if (!incoming ||
+	    !linksid(DrawServHandler::current()->drawlink(), sid))
+	  uuid_copy(sid, sessionid());
 
 	Iterator it;
 	First(it);
