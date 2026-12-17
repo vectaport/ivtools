@@ -53,7 +53,7 @@ public:
     GroupFunc(ComTerp*,Editor*);
     virtual void execute();
     virtual const char* docstring() {
-	return "newgrp=%s() -- group the current selection into a single group graphic"; }
+	return "newgrp=%s(:<name> val) -- group the current selection into a single group graphic; any :<name> val is kept as the group's attribute"; }
 };
 
 //: command to ungroup a group graphic back into its members

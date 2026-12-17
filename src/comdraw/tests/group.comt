@@ -5,7 +5,7 @@
 // members.  growgroup/trimgroup could only grow/trim an EXISTING group --
 // there was no way to bootstrap one from a selection until group().
 //
-// funcs: rect() select() group() ungroup() size()
+// funcs: rect() select() group() ungroup() size() attrlist()
 ok=true
 
 // two rects, grouped into one group of two members.
@@ -22,6 +22,14 @@ print("group: size(group() of 2 rects)==2 -> %v (got %v)\n" size(g)==2 size(g))
 r=ungroup(g)
 ok=ok&&(r!=nil)
 print("group: ungroup(g)!=nil -> %v\n" r!=nil)
+
+// a keyword to group() is kept as the group's attribute
+r3=rect(0,0, 20,20)
+r4=rect(30,30, 50,50)
+select(r3 r4)
+g2=group(:team 9)
+ok=ok&&(attrlist(g2).team==9)
+print("group: attrlist(group(:team 9)).team==9 -> %v (got %v)\n" attrlist(g2).team==9 attrlist(g2).team)
 
 print("group: %v\n" ok)
 ok

@@ -52,6 +52,8 @@ class ScaleCmd;
 class RotateCmd;
 class SetAttrCmd;
 class SetAnnoCmd;
+class OvGroupCmd;
+class UngroupCmd;
 class AttributeList;
 class Command;
 class ControlInfo;
@@ -299,6 +301,14 @@ public:
     virtual void apply_anno_edit(OverlayComp*, const char*);
     // execute an edited annotation against one component, the counterpart
     // of apply_attr_edit for the annotation string.
+    virtual OvGroupCmd* make_group_cmd(ControlInfo*);
+    // factory for group()'s command and the Group menu item.
+    virtual OvGroupCmd* make_group_cmd(Editor* = nil);
+    // factory method for creating OvGroupCmd; see the ControlInfo form
+    virtual UngroupCmd* make_ungroup_cmd(ControlInfo*);
+    // factory for ungroup()'s command and the Ungroup menu item.
+    virtual UngroupCmd* make_ungroup_cmd(Editor* = nil);
+    // factory method for creating UngroupCmd; see the ControlInfo form
 
 protected:
     Glyph* MenuLine(PSBrush*);

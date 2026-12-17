@@ -51,5 +51,7 @@
 #define LINK_DUP_CMD        9817
 #define LINK_DELETE_CMD     9818
 #define LINK_SETATTR_CMD    9819
+#define LINK_GROUP_CMD      9820
+#define LINK_UNGROUP_CMD    9821
 
 #endif
