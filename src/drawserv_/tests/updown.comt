@@ -3187,6 +3187,12 @@ groupcmd_test=func(
   if(ok && !freed :then print("groupcmd: FAIL a member's setattr() did not cross after the ungroup\n" :err));
   ok=ok && freed;
 
+  /* a group inside another group stays whole under ungroup() */
+  nested=ok && remote(sock1 print("r9=rect(200,200,240,240);select(grid(%c%s%c) r9);o=group();ungroup(grid(%c%s%c));size(grid(%c%s%c))" 34 gid 34 34 gid 34 34 gid 34 :str))==2;
+  print("groupcmd: ungroup() of a group inside another leaves it whole on ds1=%v\n" nested :err);
+  if(ok && !nested :then print("groupcmd: FAIL ungroup() emptied a nested group\n" :err));
+  ok=ok && nested;
+
   /* --- tear both down --- */
   remote(sock1 "exit" :nowait);close(sock1);
   remote(sock2 "exit" :nowait);close(sock2);

@@ -1348,6 +1348,13 @@ void LinkUngroupCmd::Execute() {
                     t.idstr.c_str());
             continue;
         }
+        /* the ungroup moves children into the frame, so only a group the
+           frame holds directly can be ungrouped */
+        if (t.named && drawserv->nested_grid(comps[i])) {
+            fprintf(stderr, "ungroup: %s is inside another group, left grouped\n",
+                    t.idstr.c_str());
+            continue;
+        }
         if (kept) kept->Append(comps[i]);
         if (comps[i] && comps[i]->IsA(OVERLAYS_COMP)) {
             OverlaysComp* group = (OverlaysComp*)comps[i];
