@@ -472,6 +472,26 @@ and `DrawServ::add_grid()` gives every descendant an id, which travels as
 `:grid`/`:sid` among that child's keywords. Without it a child has no name on
 the far node, and `setattr()` on it never crosses.
 
+### groupcmd
+
+**What:** two drawservs, ds1 linked to ds2. ds1 makes a rect and an
+ellipse, groups them with `group(:team 9)`, then ungroups the group.
+
+**Checks:**
+- ds2 holds the group under ds1's id, with both members and `:team 9`
+- `setattr()` on a grouped member reaches ds2
+- `ungroup()` on ds2 of the group ds1 holds is refused, and the group
+  stays whole on both nodes
+- ds1's `ungroup()` tombstones the group's id on both nodes, and both
+  members stay, with nothing echoed back as a copy
+- `undo()` on ds1 revives the group's id there
+- `setattr()` on a member after the ungroup still reaches ds2
+
+**Purpose:** `group()` and `ungroup()` change the structure of graphics
+both nodes already hold, so they cross by grid id. Without
+`LinkGroupCmd`/`LinkUngroupCmd` the two canvases disagree on structure,
+and a later command naming the group has nothing to find on the far node.
+
 ### kids
 
 **What:** four drawservs in a star on the hub, each one taught the real

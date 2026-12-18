@@ -103,6 +103,36 @@ is filled during `Interpret()`, after `DrawServ::ExecuteCmd()` has run.
 `OverlayScript::readonly_children()` while it writes. A saved file still
 leaves such children out, but a peer needs every child that has an id.
 
+### Grouping and ungrouping shared graphics
+
+`group()` and `ungroup()` act on graphics every node already has, so
+they travel by name rather than as `picture(...)` text.
+`LinkGroupCmd::dist_script()` selects the members by grid id under the
+owner's `:unlock`/`:lock` bracket and calls `group()` with the new
+group's attributes. Its `:grid` and `:sid` are among them, so the far
+node registers the group under the same id. `group()` keeps any
+keyword as the group's attribute, which is what lets the id travel.
+The members keep their ids, and the group takes their lock.
+`group()` keeps its members in selection order, so the script selects
+them in the group's own child order, and the far node's group draws
+them in the same order whichever way the sender selected them.
+
+`LinkUngroupCmd` sends the same bracket around `ungroup()`. The group's
+id is tombstoned on every node. Its children keep their ids and take
+over the group's owner as their own.
+
+A group or ungroup needs the lock on what it acts on. `group()` works
+from the selection, which never holds a graphic another node owns.
+`ungroup(g)` can name a group directly, so one held elsewhere is left
+grouped, with a warning, rather than ungrouped here alone. A group this
+node owns but has deselected is still held here, and ungroups. A group
+inside another group is left whole, since an ungroup moves the children
+into the frame rather than into their own parent.
+
+Undo stays on the node that undoes, as for a delete. Undoing a group
+tombstones the group's id. Undoing an ungroup revives it, with this
+node as the sole owner.
+
 ### Implementation steps
 
 1. **drawclasses.h** — add a new class ID, incrementing from the last:
