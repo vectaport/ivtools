@@ -1288,15 +1288,21 @@ const char* LinkGroupCmd::dist_script() {
     OverlayComp* group = (OverlayComp*)GetGroup();
     if (!struct_grid(drawserv, group)) return _dist_script_buf.c_str();
 
+    /* the far node's group() keeps selection order, so the members are
+       named in the group's own child order */
     std::vector<const LinkStructTarget*> targets;
-    for (size_t i = 0; i < _members.size(); i++) {
-        const LinkStructTarget& m = _members[i];
-        if (!m.named || !m.relayable) {
+    Iterator it;
+    for (group->First(it); !group->Done(it); group->Next(it)) {
+        OverlayComp* child = (OverlayComp*)group->GetComp(it);
+        const LinkStructTarget* m = nil;
+        for (size_t i = 0; i < _members.size() && !m; i++)
+            if (_members[i].comp == child) m = &_members[i];
+        if (!m || !m->named || !m->relayable) {
             fprintf(stderr, "group: a member %s, so the group stays on this node\n",
-                    m.named ? "is held by another node" : "has no grid id");
+                    m && m->named ? "is held by another node" : "has no grid id");
             return _dist_script_buf.c_str();
         }
-        targets.push_back(&m);
+        targets.push_back(m);
     }
 
     std::ostringstream body;

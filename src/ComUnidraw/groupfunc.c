@@ -30,10 +30,8 @@
 #include <OverlayUnidraw/ovviewer.h>
 #include <Unidraw/Commands/macro.h>
 #include <Unidraw/Commands/struct.h>
-#include <Unidraw/Components/grview.h>
 #include <Unidraw/clipboard.h>
 #include <Unidraw/iterator.h>
-#include <Unidraw/selection.h>
 #include <iostream.h>
 
 using std::cerr;
@@ -180,17 +178,8 @@ void GroupFunc::execute() {
 
     /* gather the current selection to group -- growgroup's "regroup" half,
        sourced from selection so a group can be bootstrapped, not just grown. */
-    Selection* sel = viewer->GetSelection();
-    /* members go in canvas order, as the Structure menu's Group puts them,
-       so the group draws the same whichever order they were selected in */
-    if (sel->Number() > 1) {
-        Iterator si;
-        sel->First(si);
-        GraphicView* parent = (GraphicView*)sel->GetView(si)->GetParent();
-        if (parent) sel->Sort(parent);
-    }
     Clipboard* cb = new Clipboard();
-    cb->Init(sel);
+    cb->Init(viewer->GetSelection());
 
     /* nothing selected -> nothing to group */
     Iterator i;

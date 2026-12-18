@@ -113,9 +113,9 @@ group's attributes. Its `:grid` and `:sid` are among them, so the far
 node registers the group under the same id. `group()` keeps any
 keyword as the group's attribute, which is what lets the id travel.
 The members keep their ids, and the group takes their lock.
-`group()` puts the members in canvas order, as the Structure menu's
-Group does, so the order the far node selects them in cannot change
-which one draws on top.
+`group()` keeps its members in selection order, so the script selects
+them in the group's own child order, and the far node's group draws
+them in the same order whichever way the sender selected them.
 
 `LinkUngroupCmd` sends the same bracket around `ungroup()`. The group's
 id is tombstoned on every node. Its children keep their ids and take
