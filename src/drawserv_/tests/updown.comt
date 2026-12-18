@@ -2392,6 +2392,18 @@ delete_test=func(
   if(ok && !owned2 :then print("delete: FAIL ds2 did not reclaim ownership after undoing a received delete\n" :err));
   ok=ok && owned2;
 
+  /* --- ds1: a graphic it owns but has deselected still deletes on both --- */
+  remote(sock1 "c3=ellipse(400,345,30,30)");
+  cnt=0;
+  while(ok && remote(sock1 "size(grid(:table))")<3 && cnt<timeout usleep(100000);cnt++);
+  id3=nil; if(ok :then id3=remote(sock1 findnew));
+  on3=ok && grid_has_id(:gh_sock sock2 :gh_id id3);
+  if(on3 :then remote(sock1 print("select(grid(%c%s%c));select(:clear);delete(grid(%c%s%c))" 34 id3 34 34 id3 34 :str)));
+  gone3=on3 && grid_lacks_id(:gh_sock sock1 :gh_id id3) && grid_lacks_id(:gh_sock sock2 :gh_id id3);
+  print("delete: select(:clear);delete(c3) drops c3 on ds1 and ds2=%v\n" gone3 :err);
+  if(ok && !gone3 :then print("delete: FAIL a deselected graphic's delete() did not reach ds2\n" :err));
+  ok=ok && gone3;
+
   /* --- ds1: select(:all) then delete(select()) must delete everything
      currently selected (c1 and the label), not just comps named as
      individual args -- delete() previously left an array argument, such

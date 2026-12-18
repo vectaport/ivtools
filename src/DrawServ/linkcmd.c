@@ -942,6 +942,16 @@ boolean LinkDupCmd::IsA(ClassId id) { return id == LINK_DUP_CMD || GraphDupCmd::
 
 /*****************************************************************************/
 
+/* held here whether or not it is still selected here; a child of a
+   group is held through the group, not by its own id */
+static boolean held_here(DrawServ* drawserv, GraphicId* grid, OverlayComp* comp) {
+    if (grid->selected() == LinkSelection::LocallySelected) return true;
+    return grid->selected() == LinkSelection::NotSelected &&
+        !uuid_is_null(grid->selector()) &&
+        uuid_compare(grid->selector(), drawserv->sessionid()) == 0 &&
+        !drawserv->nested_grid(comp);
+}
+
 LinkDeleteCmd::LinkDeleteCmd(ControlInfo* ci, Clipboard* cb) : GraphDeleteCmd(ci, cb) {}
 LinkDeleteCmd::LinkDeleteCmd(Editor* ed, Clipboard* cb) : GraphDeleteCmd(ed, cb) {}
 
@@ -955,8 +965,8 @@ void LinkDeleteCmd::capture_one(DrawServ* drawserv, OverlayComp* comp) {
     t.comp = comp;
     t.idstr = grid->idstr();
     uuid_copy(t.id, grid->id());
-    t.relayable = grid->selected() == LinkSelection::LocallySelected || grid->unlocked();
-    t.locallyowned = grid->selected() == LinkSelection::LocallySelected;
+    t.locallyowned = held_here(drawserv, grid, comp);
+    t.relayable = t.locallyowned || grid->unlocked();
     t.selectorkey = grid->selectorkey();
     uuid_copy(t.selector, grid->selector());
     _dist_targets.push_back(t);
@@ -1189,11 +1199,7 @@ static void struct_target(DrawServ* drawserv, OverlayComp* comp, LinkStructTarge
     t.named = true;
     t.idstr = grid->idstr();
     uuid_copy(t.id, grid->id());
-    /* held here whether or not it is still selected here */
-    t.locallyowned = grid->selected() == LinkSelection::LocallySelected ||
-        (grid->selected() == LinkSelection::NotSelected &&
-         !uuid_is_null(grid->selector()) &&
-         uuid_compare(grid->selector(), drawserv->sessionid()) == 0);
+    t.locallyowned = held_here(drawserv, grid, comp);
     t.unlocked = grid->unlocked();
     t.relayable = t.locallyowned || t.unlocked;
     t.selectorkey = grid->selectorkey();
@@ -1349,15 +1355,15 @@ void LinkUngroupCmd::Execute() {
     for (size_t i = 0; i < comps.size(); i++) {
         LinkStructTarget t;
         struct_target(drawserv, comps[i], t);
-        if (t.named && !t.relayable) {
-            fprintf(stderr, "ungroup: %s is held by another node, left grouped\n",
-                    t.idstr.c_str());
-            continue;
-        }
         /* the ungroup moves children into the frame, so only a group the
            frame holds directly can be ungrouped */
         if (t.named && drawserv->nested_grid(comps[i])) {
             fprintf(stderr, "ungroup: %s is inside another group, left grouped\n",
+                    t.idstr.c_str());
+            continue;
+        }
+        if (t.named && !t.relayable) {
+            fprintf(stderr, "ungroup: %s is held by another node, left grouped\n",
                     t.idstr.c_str());
             continue;
         }
