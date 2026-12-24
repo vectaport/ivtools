@@ -96,6 +96,9 @@ of its own at every depth.
 
 A create that names a tombstoned id, such as a deleted graphic's saved
 script replayed with its `:grid` and `:sid`, revives that id instead.
+It reaches every link, whichever node it was begun on. A node relaying it
+leaves out the link it arrived on, since its `:sid` names the graphic's
+creator, which can sit beyond that node rather than behind the sender.
 A GUI paste never reaches `add_grid()` with a carried id: its clipboard
 is filled during `Interpret()`, after `DrawServ::ExecuteCmd()` has run.
 

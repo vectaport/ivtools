@@ -472,6 +472,22 @@ and `DrawServ::add_grid()` gives every descendant an id, which travels as
 `:grid`/`:sid` among that child's keywords. Without it a child has no name on
 the far node, and `setattr()` on it never crosses.
 
+### replaychain
+
+**What:** three drawservs chained ds0--ds1--ds2. ds0 creates a circle and
+deletes it, and ds2 replays the circle's saved script with its `:grid` and
+`:sid`.
+
+**Checks:**
+- the replay revives the same id on all three nodes
+- each node then holds exactly one graphic
+
+**Purpose:** a relayed create leaves out the link it arrived on, not the
+link toward the session its `:sid` names. Here `:sid` names ds0, so with
+the wrong exclusion ds1 sends the replay back to ds2 rather than on to ds0.
+ds0 keeps the circle deleted, and ds2 takes the echo for a copy and gives
+it a new id.
+
 ### groupcmd
 
 **What:** two drawservs, ds1 linked to ds2. ds1 makes a rect and an
