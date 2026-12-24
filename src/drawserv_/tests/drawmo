@@ -47,6 +47,7 @@ if(arg(2)=="help" || arg(2)=="-h" || arg(2)=="?" ||
     print("      frameimport         import() of a frame(...) object under drawserv\n");
     print("      pastegroup          a pasted nested group crossing whole, ids at every depth\n");
     print("      replaychain         a deleted graphic replayed two hops from its creator\n");
+    print("      groupcmd            group() and ungroup() of shared graphics, by id\n");
     print("      kids                four nodes running the kid example, all holding\n");
     print("                          the same drawing\n");
     print("--port [portnum]\tport drawmo listens on for callbacks (default 10002)\n");
@@ -206,7 +207,7 @@ run("./kids.comt")
    expands `all` to this list and then drops each excluded name, so a test
    added below (and to the dispatch block further down) joins `all` and any
    -exclusion list automatically -- nothing here needs updating for it. */
-all_tests="updown,sel,eagain,updown1,updown2,pauseunpause,pauseundo,pauserelay,updown3A,updown3B,updown4A,updown4B,cycle,ringpair,ringpair7,ringpair10,ringpairslow,move,transform,parsetest,optabletest,gsexim,gsbrushA,gsbrushB,frontback,duplicate,delcmd,setattr,updown4C,frameimport,kids,pastegroup,replaychain";
+all_tests="updown,sel,eagain,updown1,updown2,pauseunpause,pauseundo,pauserelay,updown3A,updown3B,updown4A,updown4B,cycle,ringpair,ringpair7,ringpair10,ringpairslow,move,transform,parsetest,optabletest,gsexim,gsbrushA,gsbrushB,frontback,duplicate,delcmd,setattr,updown4C,frameimport,kids,pastegroup,replaychain,groupcmd";
 
 /* Run selected tests.  A test name must not be the name of a comterp command:
    the dispatch below compares against a bare symbol, and a bare symbol naming a
@@ -467,6 +468,13 @@ if(tests_flag :then
         print("replaychain: pass\n" :err)
       :else
         print("replaychain: FAIL\n" :err);
+        ok=false));
+    if(t==`groupcmd || t==`all :then
+      print("running groupcmd test\n" :err);
+      if(groupcmd_test(:dummy 0) :then
+        print("groupcmd: pass\n" :err)
+      :else
+        print("groupcmd: FAIL\n" :err);
         ok=false));
     /* one test per iteration, so this is that test's cleanup, run whether it
        passed, failed, or returned early from a failure path of its own */

@@ -53,6 +53,13 @@ public:
     virtual Glyph* MakeStates();
 
     static FrameKit* Instance();
+
+    virtual OvGroupCmd* make_group_cmd(ControlInfo*);
+    // override to create FrameGroupCmd, grouping within the current frame
+    virtual OvGroupCmd* make_group_cmd(Editor* = nil);
+    virtual UngroupCmd* make_ungroup_cmd(ControlInfo*);
+    // override to create FrameUngroupCmd
+    virtual UngroupCmd* make_ungroup_cmd(Editor* = nil);
 protected:
     static FrameKit* _framekit;
 };
