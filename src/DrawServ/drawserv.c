@@ -489,6 +489,26 @@ void DrawServ::ExecuteCmd(Command* cmd) {
 	break;
       }
 
+      case LINK_GROUP_CMD:
+      {
+	/* the group and its id exist only once Execute() has run */
+	cmd->Execute();
+	const char* script = ((LinkGroupCmd*)cmd)->dist_script();
+	if (script && *script) sbuf << script;
+	uuid_copy(sid, ((LinkGroupCmd*)cmd)->dist_owner_sid());
+	break;
+      }
+
+      case LINK_UNGROUP_CMD:
+      {
+	/* Execute() captures each group's ownership before it dissolves */
+	cmd->Execute();
+	const char* script = ((LinkUngroupCmd*)cmd)->dist_script();
+	if (script && *script) sbuf << script;
+	uuid_copy(sid, ((LinkUngroupCmd*)cmd)->dist_owner_sid());
+	break;
+      }
+
       case LINK_SETATTR_CMD:
       {
 	/* the clipboard and the keyword list are both set before execution,

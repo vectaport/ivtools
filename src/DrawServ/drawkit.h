@@ -89,6 +89,13 @@ public:
 
     static DrawKit* Instance();
 
+    virtual OvGroupCmd* make_group_cmd(ControlInfo*);
+    // override to create LinkGroupCmd for distributed grouping
+    virtual OvGroupCmd* make_group_cmd(Editor* = nil);
+    virtual UngroupCmd* make_ungroup_cmd(ControlInfo*);
+    // override to create LinkUngroupCmd for distributed ungrouping
+    virtual UngroupCmd* make_ungroup_cmd(Editor* = nil);
+
     virtual OverlaySelection* MakeSelection(Selection* sel = nil);
     // make Selection of the proper derivation.
 protected:

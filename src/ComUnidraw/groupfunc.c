@@ -22,6 +22,7 @@
  */
 
 #include <ComUnidraw/groupfunc.h>
+#include <Attribute/attrlist.h>
 #include <OverlayUnidraw/ovcmds.h>
 #include <OverlayUnidraw/ovcomps.h>
 #include <OverlayUnidraw/oved.h>
@@ -169,6 +170,8 @@ GroupFunc::GroupFunc(ComTerp* comterp, Editor* ed) : UnidrawFunc(comterp, ed) {
 }
 
 void GroupFunc::execute() {
+    AttributeList* al = stack_keys();
+    Resource::ref(al);
     reset_stack();
 
     OverlayViewer* viewer = (OverlayViewer*)GetEditor()->GetViewer();
@@ -183,12 +186,18 @@ void GroupFunc::execute() {
     cb->First(i);
     if (cb->Done(i)) {
 	delete cb;
+	Unref(al);
 	push_stack(ComValue::nullval());
 	return;
     }
 
-    OvGroupCmd* gcmd = new OvGroupCmd(GetEditor());
-    OverlaysComp* grgroup = new OverlaysComp();
+    OverlayKit* kit = ((OverlayEditor*)GetEditor())->overlay_kit();
+    OvGroupCmd* gcmd = kit->make_group_cmd(GetEditor());
+    OverlaysComp* grgroup = gcmd->MakeOverlaysComp();
+    /* the group holds its attributes before the command runs, so a
+       distributed group can carry its id in them */
+    grgroup->SetAttributeList(al);
+    Unref(al);
     gcmd->SetGroup(grgroup);
     gcmd->SetClipboard(cb);
     execute_log(gcmd);
@@ -225,7 +234,8 @@ void UngroupFunc::execute() {
 	return;
     }
 
-    UngroupCmd* ucmd = new UngroupCmd(GetEditor());
+    OverlayKit* kit = ((OverlayEditor*)GetEditor())->overlay_kit();
+    UngroupCmd* ucmd = kit->make_ungroup_cmd(GetEditor());
     ucmd->SetClipboard(cb);
     execute_log(ucmd);
 

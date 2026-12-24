@@ -1055,9 +1055,9 @@ MenuItem* OverlayKit::MakeStructureMenu() {
     MenuItem *mbi = kit.menubar_item(kit.label("Structure"));
     mbi->menu(kit.pulldown());
 
-    MakeMenu(mbi, new OvGroupCmd(new ControlInfo("Group", KLBL_GROUP, CODE_GROUP)),
+    MakeMenu(mbi, make_group_cmd(new ControlInfo("Group", KLBL_GROUP, CODE_GROUP)),
 	     "Group   ");
-    MakeMenu(mbi, new UngroupCmd(new ControlInfo("Ungroup", KLBL_UNGROUP, CODE_UNGROUP)),
+    MakeMenu(mbi, make_ungroup_cmd(new ControlInfo("Ungroup", KLBL_UNGROUP, CODE_UNGROUP)),
 	     "Ungroup   ");
     MakeMenu(mbi, make_front_cmd(new ControlInfo("Bring to Front",
 				       KLBL_FRONT, CODE_FRONT)),
@@ -1781,4 +1781,20 @@ void OverlayKit::otherdisplay(const char* display)
 
 OverlaySelection* OverlayKit::MakeSelection(Selection* sel) {
   return new OverlaySelection(sel);
+}
+
+OvGroupCmd* OverlayKit::make_group_cmd(ControlInfo* ctrlInfo) {
+    return new OvGroupCmd(ctrlInfo);
+}
+
+OvGroupCmd* OverlayKit::make_group_cmd(Editor* ed) {
+    return new OvGroupCmd(ed);
+}
+
+UngroupCmd* OverlayKit::make_ungroup_cmd(ControlInfo* ctrlInfo) {
+    return new UngroupCmd(ctrlInfo);
+}
+
+UngroupCmd* OverlayKit::make_ungroup_cmd(Editor* ed) {
+    return new UngroupCmd(ed);
 }

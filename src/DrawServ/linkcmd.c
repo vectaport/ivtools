@@ -30,6 +30,7 @@
 #include <DrawServ/drawserv-handler.h>
 #include <DrawServ/drawserv.h>
 #include <DrawServ/grid.h>
+#include <OverlayUnidraw/ovclasses.h>
 #include <OverlayUnidraw/ovcomps.h>
 #include <OverlayUnidraw/ovraster.h>
 #include <OverlayUnidraw/ovviews.h>
@@ -941,6 +942,16 @@ boolean LinkDupCmd::IsA(ClassId id) { return id == LINK_DUP_CMD || GraphDupCmd::
 
 /*****************************************************************************/
 
+/* held here whether or not it is still selected here; a child of a
+   group is held through the group, not by its own id */
+static boolean held_here(DrawServ* drawserv, GraphicId* grid, OverlayComp* comp) {
+    if (grid->selected() == LinkSelection::LocallySelected) return true;
+    return grid->selected() == LinkSelection::NotSelected &&
+        !uuid_is_null(grid->selector()) &&
+        uuid_compare(grid->selector(), drawserv->sessionid()) == 0 &&
+        !drawserv->nested_grid(comp);
+}
+
 LinkDeleteCmd::LinkDeleteCmd(ControlInfo* ci, Clipboard* cb) : GraphDeleteCmd(ci, cb) {}
 LinkDeleteCmd::LinkDeleteCmd(Editor* ed, Clipboard* cb) : GraphDeleteCmd(ed, cb) {}
 
@@ -954,8 +965,8 @@ void LinkDeleteCmd::capture_one(DrawServ* drawserv, OverlayComp* comp) {
     t.comp = comp;
     t.idstr = grid->idstr();
     uuid_copy(t.id, grid->id());
-    t.relayable = grid->selected() == LinkSelection::LocallySelected || grid->unlocked();
-    t.locallyowned = grid->selected() == LinkSelection::LocallySelected;
+    t.locallyowned = held_here(drawserv, grid, comp);
+    t.relayable = t.locallyowned || grid->unlocked();
     t.selectorkey = grid->selectorkey();
     uuid_copy(t.selector, grid->selector());
     _dist_targets.push_back(t);
@@ -1149,3 +1160,294 @@ ClassId LinkSetAttrCmd::GetClassId() { return LINK_SETATTR_CMD; }
 boolean LinkSetAttrCmd::IsA(ClassId id) {
     return id == LINK_SETATTR_CMD || SetAttrCmd::IsA(id);
 }
+
+/*****************************************************************************/
+
+static GraphicId* struct_grid(DrawServ* drawserv, OverlayComp* comp) {
+    void* ptr = nil;
+    if (comp) drawserv->compidtable()->find(ptr, comp);
+    return (GraphicId*)ptr;
+}
+
+/* the comps a group or ungroup acts on: its clipboard, or the live
+   selection when a menu command leaves the clipboard nil */
+static void struct_comps(Command* cmd, std::vector<OverlayComp*>& comps) {
+    Iterator it;
+    Clipboard* cb = cmd->GetClipboard();
+    if (cb) {
+        for (cb->First(it); !cb->Done(it); cb->Next(it))
+            comps.push_back((OverlayComp*)cb->GetComp(it));
+        return;
+    }
+    Editor* ed = cmd->GetEditor();
+    Selection* s = ed ? ed->GetSelection() : nil;
+    if (!s) return;
+    for (s->First(it); !s->Done(it); s->Next(it)) {
+        OverlayView* view = (OverlayView*)s->GetView(it);
+        if (view) comps.push_back(view->GetOverlayComp());
+    }
+}
+
+static void struct_target(DrawServ* drawserv, OverlayComp* comp, LinkStructTarget& t) {
+    t.comp = comp;
+    t.named = t.relayable = t.locallyowned = t.unlocked = false;
+    t.selectorkey = 0;
+    uuid_clear(t.id);
+    uuid_clear(t.selector);
+    GraphicId* grid = struct_grid(drawserv, comp);
+    if (!grid) return;
+    t.named = true;
+    t.idstr = grid->idstr();
+    uuid_copy(t.id, grid->id());
+    t.locallyowned = held_here(drawserv, grid, comp);
+    t.unlocked = grid->unlocked();
+    t.relayable = t.locallyowned || t.unlocked;
+    t.selectorkey = grid->selectorkey();
+    uuid_copy(t.selector, grid->selector());
+}
+
+/* s=select();select(grid(...) :unlock key);<body>;select(s :lock key),
+   keyed to the first target's owner */
+static std::string struct_bracket(DrawServ* drawserv,
+                                  const std::vector<const LinkStructTarget*>& targets,
+                                  const std::string& body, uuid_t owner_sid) {
+    const LinkStructTarget& first = *targets[0];
+    uint32_t owner_key;
+    if (first.locallyowned) {
+        owner_key = drawserv->sessionidkey();
+        uuid_copy(owner_sid, drawserv->sessionid());
+    } else {
+        owner_key = first.selectorkey;
+        uuid_copy(owner_sid, first.selector);
+    }
+    char keystr[9];
+    snprintf(keystr, sizeof(keystr), "%08X", owner_key);
+
+    std::ostringstream sbuf;
+    sbuf << "s=select();select(";
+    for (size_t i = 0; i < targets.size(); i++) {
+        if (i) sbuf << ",";
+        sbuf << "grid(\"" << targets[i]->idstr << "\")";
+    }
+    sbuf << " :unlock \"" << keystr << "\");" << body
+         << ";select(s :lock \"" << keystr << "\")";
+    return sbuf.str();
+}
+
+LinkGroupCmd::LinkGroupCmd(ControlInfo* ci, OverlayComp* d) : FrameGroupCmd(ci, d) {}
+LinkGroupCmd::LinkGroupCmd(Editor* ed, OverlayComp* d) : FrameGroupCmd(ed, d) {}
+
+void LinkGroupCmd::Execute() {
+    DrawServ* drawserv = (DrawServ*)unidraw;
+    _members.clear();
+    std::vector<OverlayComp*> comps;
+    struct_comps(this, comps);
+    boolean anynamed = false, unlocked = false;
+    for (size_t i = 0; i < comps.size(); i++) {
+        LinkStructTarget t;
+        struct_target(drawserv, comps[i], t);
+        anynamed = anynamed || t.named;
+        unlocked = unlocked || t.unlocked;
+        _members.push_back(t);
+    }
+
+    FrameGroupCmd::Execute();
+    if (!_executed || !anynamed) return;
+
+    /* a group arriving over a link carries its :grid and :sid; one made
+       here is given a new id, owned and held here */
+    OverlayComp* group = (OverlayComp*)GetGroup();
+    uuid_t grid, sid;
+    uuid_clear(grid);
+    uuid_clear(sid);
+    drawserv->add_grid(group, grid, sid);
+    GraphicId* gid = struct_grid(drawserv, group);
+    if (!gid) return;
+    /* a group made inside a relayed bracket is relocked with its members */
+    gid->unlocked(unlocked);
+
+    /* a child's id is only a name: the group holds the lock */
+    for (size_t i = 0; i < _members.size(); i++) {
+        GraphicId* mid = struct_grid(drawserv, _members[i].comp);
+        if (!mid) continue;
+        mid->selected(LinkSelection::NotSelected);
+        mid->selector(gid->selector());
+    }
+}
+
+void LinkGroupCmd::Unexecute() {
+    OverlayComp* group = (OverlayComp*)GetGroup();
+    FrameGroupCmd::Unexecute();
+    /* undoing the group moved every member back out, so this tombstones
+       the group's own id and no member's */
+    ((DrawServ*)unidraw)->remove_grid(group);
+}
+
+const char* LinkGroupCmd::dist_script() {
+    _dist_script_buf = "";
+    uuid_clear(_dist_owner_sid);
+
+    DrawServ* drawserv = (DrawServ*)unidraw;
+    if (!_executed || _members.empty()) return _dist_script_buf.c_str();
+    if (!drawserv->linklist() || drawserv->linklist()->Number() == 0)
+        return _dist_script_buf.c_str();
+    OverlayComp* group = (OverlayComp*)GetGroup();
+    if (!struct_grid(drawserv, group)) return _dist_script_buf.c_str();
+
+    /* the far node's group() keeps selection order, so the members are
+       named in the group's own child order */
+    std::vector<const LinkStructTarget*> targets;
+    Iterator it;
+    for (group->First(it); !group->Done(it); group->Next(it)) {
+        OverlayComp* child = (OverlayComp*)group->GetComp(it);
+        const LinkStructTarget* m = nil;
+        for (size_t i = 0; i < _members.size() && !m; i++)
+            if (_members[i].comp == child) m = &_members[i];
+        if (!m || !m->named || !m->relayable) {
+            fprintf(stderr, "group: a member %s, so the group stays on this node\n",
+                    m && m->named ? "is held by another node" : "has no grid id");
+            return _dist_script_buf.c_str();
+        }
+        targets.push_back(m);
+    }
+
+    std::ostringstream body;
+    body << "group(";
+    AttributeList* al = group->GetAttributeList();
+    if (al && al->Number()) {
+        /* the far side re-parses these, so no value may be elided */
+        boolean save_elide = ComValue::elide();
+        ComValue::elide(false);
+        body << *al;
+        ComValue::elide(save_elide);
+    }
+    body << ")";
+
+    _dist_script_buf = struct_bracket(drawserv, targets, body.str(), _dist_owner_sid);
+    return _dist_script_buf.c_str();
+}
+
+Command* LinkGroupCmd::Copy() {
+    OverlayComp* dest = (_group == nil) ? nil : (OverlayComp*) _group->Copy();
+    Command* copy = new LinkGroupCmd(CopyControlInfo(), dest);
+    InitCopy(copy);
+    return copy;
+}
+
+ClassId LinkGroupCmd::GetClassId() { return LINK_GROUP_CMD; }
+boolean LinkGroupCmd::IsA(ClassId id) { return id == LINK_GROUP_CMD || FrameGroupCmd::IsA(id); }
+
+/*****************************************************************************/
+
+LinkUngroupCmd::LinkUngroupCmd(ControlInfo* ci) : FrameUngroupCmd(ci) {}
+LinkUngroupCmd::LinkUngroupCmd(Editor* ed) : FrameUngroupCmd(ed) {}
+
+void LinkUngroupCmd::Execute() {
+    DrawServ* drawserv = (DrawServ*)unidraw;
+    _groups.clear();
+    std::vector<OverlayComp*> comps;
+    struct_comps(this, comps);
+
+    /* a group another node holds stays grouped everywhere; only a named
+       argument can reach one, since the selection never holds it */
+    Clipboard* cb = GetClipboard();
+    Clipboard* kept = cb ? new Clipboard : nil;
+    for (size_t i = 0; i < comps.size(); i++) {
+        LinkStructTarget t;
+        struct_target(drawserv, comps[i], t);
+        /* the ungroup moves children into the frame, so only a group the
+           frame holds directly can be ungrouped */
+        if (t.named && drawserv->nested_grid(comps[i])) {
+            fprintf(stderr, "ungroup: %s is inside another group, left grouped\n",
+                    t.idstr.c_str());
+            continue;
+        }
+        if (t.named && !t.relayable) {
+            fprintf(stderr, "ungroup: %s is held by another node, left grouped\n",
+                    t.idstr.c_str());
+            continue;
+        }
+        if (kept) kept->Append(comps[i]);
+        if (comps[i] && comps[i]->IsA(OVERLAYS_COMP)) {
+            OverlaysComp* group = (OverlaysComp*)comps[i];
+            Iterator it;
+            for (group->First(it); !group->Done(it); group->Next(it))
+                t.kids.push_back((OverlayComp*)group->GetComp(it));
+        }
+        _groups.push_back(t);
+    }
+    if (cb) {
+        SetClipboard(kept);
+        delete cb;
+    }
+
+    /* the children take the group's lock before the ungroup selects them,
+       so the selection finds them already held, or unlocked in a relayed
+       bracket */
+    for (size_t i = 0; i < _groups.size(); i++) {
+        LinkStructTarget& t = _groups[i];
+        if (!t.named) continue;
+        uuid_t owner;
+        uuid_copy(owner, t.locallyowned ? drawserv->sessionid() : t.selector);
+        for (size_t j = 0; j < t.kids.size(); j++) {
+            GraphicId* kid = struct_grid(drawserv, t.kids[j]);
+            if (!kid) continue;
+            kid->selector(owner);
+            kid->selected(LinkSelection::NotSelected);
+            kid->unlocked(t.unlocked);
+        }
+    }
+
+    FrameUngroupCmd::Execute();
+    if (!_executed) return;
+
+    /* an ungrouped group is empty, so this tombstones its own id only */
+    for (size_t i = 0; i < _groups.size(); i++)
+        if (_groups[i].named && !_groups[i].kids.empty())
+            drawserv->remove_grid(_groups[i].comp);
+}
+
+void LinkUngroupCmd::Unexecute() {
+    FrameUngroupCmd::Unexecute();
+
+    /* the ungroup reached every node, so reviving a group here makes this
+       node its sole claimant, as undoing a delete does */
+    DrawServ* drawserv = (DrawServ*)unidraw;
+    for (size_t i = 0; i < _groups.size(); i++) {
+        LinkStructTarget& t = _groups[i];
+        if (t.named && !t.kids.empty())
+            drawserv->restore_grid(t.comp, t.id, drawserv->sessionid());
+    }
+
+    Editor* ed = GetEditor();
+    LinkSelection* sel = ed ? (LinkSelection*)ed->GetSelection() : nil;
+    if (sel) sel->Reserve();
+}
+
+const char* LinkUngroupCmd::dist_script() {
+    _dist_script_buf = "";
+    uuid_clear(_dist_owner_sid);
+
+    DrawServ* drawserv = (DrawServ*)unidraw;
+    if (!_executed) return _dist_script_buf.c_str();
+    if (!drawserv->linklist() || drawserv->linklist()->Number() == 0)
+        return _dist_script_buf.c_str();
+
+    std::vector<const LinkStructTarget*> targets;
+    for (size_t i = 0; i < _groups.size(); i++)
+        if (_groups[i].named && _groups[i].relayable && !_groups[i].kids.empty())
+            targets.push_back(&_groups[i]);
+    if (targets.empty()) return _dist_script_buf.c_str();
+
+    _dist_script_buf = struct_bracket(drawserv, targets, "ungroup()", _dist_owner_sid);
+    return _dist_script_buf.c_str();
+}
+
+Command* LinkUngroupCmd::Copy() {
+    Command* copy = new LinkUngroupCmd(CopyControlInfo());
+    InitCopy(copy);
+    return copy;
+}
+
+ClassId LinkUngroupCmd::GetClassId() { return LINK_UNGROUP_CMD; }
+boolean LinkUngroupCmd::IsA(ClassId id) { return id == LINK_UNGROUP_CMD || FrameUngroupCmd::IsA(id); }

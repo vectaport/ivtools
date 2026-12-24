@@ -28,6 +28,7 @@
 #ifndef linkcmd_h
 #define linkcmd_h
 
+#include <FrameUnidraw/framecmds.h>
 #include <GraphUnidraw/graphcmds.h>
 #include <Unidraw/Commands/brushcmd.h>
 #include <Unidraw/Commands/colorcmd.h>
@@ -426,6 +427,78 @@ public:
     virtual ClassId GetClassId();
     virtual boolean IsA(ClassId);
 protected:
+    std::string _dist_script_buf;
+};
+
+// Ownership of one graphic a group or ungroup acts on, read before it runs.
+struct LinkStructTarget {
+    OverlayComp* comp;
+    std::string idstr;
+    uuid_t id;
+    boolean named;
+    boolean relayable;
+    boolean locallyowned;
+    boolean unlocked;
+    uint32_t selectorkey;
+    uuid_t selector;
+    std::vector<OverlayComp*> kids;
+};
+
+//: FrameGroupCmd with distributed script generation for DrawServ
+// Relays a group by naming its members under their owner's :unlock/:lock
+// bracket and passing the new group's attributes, :grid and :sid among
+// them, to group(), so every node registers the same id.
+class LinkGroupCmd : public FrameGroupCmd, public DrawServCmd {
+public:
+    LinkGroupCmd(ControlInfo*, OverlayComp* dest = nil);
+    LinkGroupCmd(Editor* = nil, OverlayComp* dest = nil);
+
+    virtual void Execute();
+    // capture the members' ownership, group them, then give the group a
+    // grid id and its members' lock.
+
+    virtual void Unexecute();
+    // undo the group here only, and tombstone the group's id.
+
+    virtual const char* dist_script();
+    // return the bracketed group() call, or "" when a member has no id
+    // or is not relayable. Must be called after Execute().
+
+    virtual Command* Copy();
+    virtual ClassId GetClassId();
+    virtual boolean IsA(ClassId);
+
+protected:
+    std::vector<LinkStructTarget> _members;
+    std::string _dist_script_buf;
+};
+
+//: FrameUngroupCmd with distributed script generation for DrawServ
+// Relays an ungroup by naming each group under its owner's :unlock/:lock
+// bracket. The group's id is tombstoned and its children, which keep their
+// ids, take over its lock.
+class LinkUngroupCmd : public FrameUngroupCmd, public DrawServCmd {
+public:
+    LinkUngroupCmd(ControlInfo*);
+    LinkUngroupCmd(Editor* = nil);
+
+    virtual void Execute();
+    // leave out any group held by another node, hand each remaining
+    // group's lock to its children, ungroup, then tombstone the group ids.
+
+    virtual void Unexecute();
+    // regroup here only, and revive each group's id with this node as owner.
+
+    virtual const char* dist_script();
+    // return the bracketed ungroup() call, built from what Execute()
+    // captured.
+
+    virtual Command* Copy();
+    virtual ClassId GetClassId();
+    virtual boolean IsA(ClassId);
+
+protected:
+    std::vector<LinkStructTarget> _groups;
     std::string _dist_script_buf;
 };
 

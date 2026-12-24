@@ -725,3 +725,19 @@ ColorCmd* DrawKit::make_color_cmd(ControlInfo* ctrlInfo, PSColor* fg, PSColor* b
 ColorCmd* DrawKit::make_color_cmd(Editor* ed, PSColor* fg, PSColor* bg, int fgnum, int bgnum) {
     return new LinkColorCmd(ed, fg, bg, fgnum, bgnum);
 }
+
+OvGroupCmd* DrawKit::make_group_cmd(ControlInfo* ctrlInfo) {
+    return new LinkGroupCmd(ctrlInfo);
+}
+
+OvGroupCmd* DrawKit::make_group_cmd(Editor* ed) {
+    return new LinkGroupCmd(ed);
+}
+
+UngroupCmd* DrawKit::make_ungroup_cmd(ControlInfo* ctrlInfo) {
+    return new LinkUngroupCmd(ctrlInfo);
+}
+
+UngroupCmd* DrawKit::make_ungroup_cmd(Editor* ed) {
+    return new LinkUngroupCmd(ed);
+}
