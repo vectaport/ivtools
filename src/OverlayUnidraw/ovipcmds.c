@@ -68,7 +68,6 @@
 #include <InterViews/session.h>
 #include <InterViews/style.h>
 #include <InterViews/window.h>
-#include <IV-X11/xwindow.h>
 
 #include <IV-2_6/InterViews/perspective.h>
 

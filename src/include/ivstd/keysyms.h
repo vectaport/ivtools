@@ -78,7 +78,29 @@
 
 /* modifiers: Shift_L and Hyper_R bound the contiguous modifier range */
 #define XK_Shift_L                       0xffe1
+#define XK_Shift_R                       0xffe2
+#define XK_Control_L                     0xffe3
+#define XK_Control_R                     0xffe4
+#define XK_Caps_Lock                     0xffe5
+#define XK_Shift_Lock                    0xffe6
+#define XK_Meta_L                        0xffe7
+#define XK_Meta_R                        0xffe8
+#define XK_Alt_L                         0xffe9
+#define XK_Alt_R                         0xffea
+#define XK_Super_L                       0xffeb
+#define XK_Super_R                       0xffec
+#define XK_Hyper_L                       0xffed
 #define XK_Hyper_R                       0xffee
+
+/* Event::keymask() bits, as X11/X.h numbers them */
+#define ShiftMask		(1<<0)
+#define LockMask		(1<<1)
+#define ControlMask		(1<<2)
+#define Mod1Mask		(1<<3)
+#define Mod2Mask		(1<<4)
+#define Mod3Mask		(1<<5)
+#define Mod4Mask		(1<<6)
+#define Mod5Mask		(1<<7)
 
 /* Latin-1 printables */
 #define XK_space                         0x0020

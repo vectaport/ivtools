@@ -126,6 +126,9 @@ public:
     virtual int index(const char*, int, float offset, boolean between) const;
 
     FontRep* rep(Display*) const;
+
+    /* the font's print name, e.g. Helvetica-Bold; nil if it has none */
+    virtual const char* print_name() const;
 protected:
     Font(FontImpl*);
 private:

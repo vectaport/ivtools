@@ -145,6 +145,13 @@ void SelectionManagerRep::notify(SelectionManager*, const XSelectionEvent&) {
     /* unimplemented */
 }
 
+SelectionManager* SelectionManagerRep::find(Display* d, Atom a) {
+    char* name = XGetAtomName(d->rep()->display_, a);
+    SelectionManager* s = d->find_selection(name);
+    XFree(name);
+    return s;
+}
+
 /* class SelectionHandler */
 
 SelectionHandler::SelectionHandler(){}

@@ -54,8 +54,6 @@
 #include <InterViews/transformer.h>
 #include <InterViews/window.h>
 #include <IV-X11/xcanvas.h>
-#include <IV-X11/xevent.h>
-#include <IV-X11/xwindow.h>
 #include <IV-2_6/InterViews/painter.h>
 #include <IV-2_6/InterViews/sensor.h>
 #include <OS/math.h>
@@ -352,10 +350,11 @@ void OverlayViewer::Manipulate (Manipulator* m, Event& e) {
         /* off the canvas */
 	if (e.type() == Event::motion && e.window() && 
 	    e.window() != GetCanvas()->window()) {
-	  WindowRep& ew = *e.window()->rep();
-	  WindowRep& cw = *GetCanvas()->window()->rep();
-	  e.x -=  cw.xpos_-ew.xpos_;
-	  e.y +=  cw.ypos_-ew.ypos_;
+	  IntCoord eleft, etop, cleft, ctop;
+	  e.window()->pposition(eleft, etop);
+	  GetCanvas()->window()->pposition(cleft, ctop);
+	  e.x -=  cleft-eleft;
+	  e.y +=  ctop-etop;
 	}
 
 	b = m->Manipulating(e);
@@ -491,24 +490,17 @@ void OverlayViewer::SetMagnification (float newmag) {
 
 void OverlayViewer::Handle (Event& e) {
 
-    if (e.rep()->xevent_.type == MotionNotify) {
-	int x = e.rep()->xevent_.xmotion.x;
-	int y = ymax - e.rep()->xevent_.xmotion.y;
-	if (x >= 0 && x <= xmax && y >= 0 && y <= ymax) {
-	    _xpos = x;
-	    _ypos = y;
+    if (e.eventType == MotionEvent || e.eventType == EnterEvent) {
+	PixelCoord x, y;
+	if (e.pointer_pixel(x, y)) {
+	    y = ymax - y;
+	    if (x >= 0 && x <= xmax && y >= 0 && y <= ymax) {
+		_xpos = x;
+		_ypos = y;
+	    }
 	}
-	return;
-    } 
-
-    if (e.rep()->xevent_.type == EnterNotify) {
-	int x = e.rep()->xevent_.xcrossing.x;
-	int y = ymax - e.rep()->xevent_.xcrossing.y;
-	if (x >= 0 && x <= xmax && y >= 0 && y <= ymax) {
-	    _xpos = x;
-	    _ypos = y;
-	}
-    } 
+	if (e.eventType == MotionEvent) return;
+    }
 
     Viewer::Handle(e);
     

@@ -247,12 +247,9 @@ What it showed:
 - **Qt reports one shift level.** For letters both of X's levels follow
   from the key; for anything else Qt gives only the symbol produced
   (Shift+1 is `!`, with no `1` beside it). `Event::keysym()` is right
-  either way, since it answers for the current Shift. `editor.c`'s
-  unshifted lookup is not: its public `Event` method (section E) needs
+  either way, since it answers for the current Shift.
+  `Event::base_keysym()`, which `editor.c` binds keys by, is not: it needs
   platform layout data, from `nativeVirtualKey()` or similar.
-- **`comeditor.c` reads `e.rep()->xevent_.type`.** That reaches into the X
-  rep from above InterViews and won't compile against this one;
-  `e.type() == Event::key` says the same thing.
 - **macOS swaps Control and Command.** Qt's `ControlModifier` is Command
   unless `AA_MacDontSwapCtrlAndMeta` is set. Which one `control_is_down()`
   means on a Mac is a decision for the port, not a mapping detail.

@@ -59,6 +59,8 @@
 #include <OS/string.h>
 #include <OS/table.h>
 #include <X11/Xatom.h>
+#include <stdio.h>
+#include <stdlib.h>
 // #ifdef HAVE_SYS_IOCTL_H
 #include <sys/ioctl.h>
 // #endif
@@ -512,11 +514,11 @@ void Window::receive(const Event& e) {
 	}
 	break;
     case SelectionRequest:
-	s = w.display_->primary_selection();
+	s = SelectionManagerRep::find(w.display_, xe.xselectionrequest.selection);
 	s->rep()->request(s, xe.xselectionrequest);
 	break;
     case SelectionNotify:
-	s = w.display_->primary_selection();
+	s = SelectionManagerRep::find(w.display_, xe.xselection.selection);
 	s->rep()->notify(s, xe.xselection);
 	break;
     }
@@ -643,6 +645,21 @@ void Window::offset_from_toplevel(PixelCoord& dx, PixelCoord& dy) {
     curwin = parent;
   }
   cerr << "unexpected failure in traversing up X window tree\n";
+}
+
+void Window::pposition(IntCoord& left, IntCoord& top) const {
+    left = rep()->xpos_;
+    top = rep()->ypos_;
+}
+
+boolean Window::dump(const char* path) const {
+    char cmdbuf[BUFSIZ];
+    snprintf(cmdbuf, sizeof(cmdbuf), "xwd -id %ld -out %s", rep()->xwindow_, path);
+    if (system(cmdbuf) != 0) {
+	fprintf(stderr, "screen-capture command failed: %s\n", cmdbuf);
+	return false;
+    }
+    return true;
 }
 
 /** class ManagedWindow **/

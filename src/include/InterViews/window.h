@@ -100,6 +100,11 @@ public:
 
     virtual void offset_from_toplevel(PixelCoord& dx, PixelCoord& dy);
 
+    /* last known top-left corner, in pixels from the screen's top-left */
+    virtual void pposition(IntCoord& left, IntCoord& top) const;
+    /* write an image of the window to a file in the backend's own format */
+    virtual boolean dump(const char* path) const;
+
     WindowRep* rep() const;
 protected:
     Window(WindowRep*);

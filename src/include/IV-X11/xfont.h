@@ -52,6 +52,7 @@ public:
     String* encoding_;
     float size_;
     KnownFonts* entry_;
+    String* print_name_;
 };
 
 class FontFamilyRep {

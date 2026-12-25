@@ -16,49 +16,8 @@
 // janne@torpa.se - 1993-08-29
 
 #include <IVGlyph/textwindow.h>
-#include <InterViews/selection.h>
-#include <InterViews/event.h>
-#include <IV-X11/Xlib.h>
-#include <IV-X11/Xutil.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xevent.h>
-#include <IV-X11/xselection.h>
-#include <IV-X11/xwindow.h>
 
 TextEditAppWindow::TextEditAppWindow(Glyph* g)
 : ApplicationWindow(g)
 {
-}
-
-void TextEditAppWindow::receive(const Event& e) 
-{
-   Atom atom;
-   char* name;
-   WindowRep& w = *Window::rep();
-   DisplayRep& d = *w.display_->rep();
-   XEvent& xe = e.rep()->xevent_;
-   SelectionManager* s;
-   switch (xe.type) {
-   case SelectionRequest:
-      // check type of selection
-      atom = xe.xselectionrequest.selection;
-      name = XGetAtomName(d.display_, atom);
-      s = w.display_->find_selection(name);
-      // request the selecton
-      s->rep()->request(s, xe.xselectionrequest);
-      XFree(name);
-      break;
-   case SelectionNotify:
-      // check type of selection
-      atom = xe.xselectionrequest.selection;
-      name = XGetAtomName(d.display_, atom);
-      s = w.display_->find_selection(name);
-      // notify about the selection
-      s->rep()->notify(s, xe.xselection);
-      XFree(name);
-   default:
-      // pass everything else to Window::receive
-      Window::receive(e);
-      break;
-   }
 }

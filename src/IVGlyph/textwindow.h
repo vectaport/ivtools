@@ -15,8 +15,8 @@
 // Jan Andersson, Torpa Konsult AB
 // janne@torpa.se - 1993-08-29
 
-// Sub-classing ApplicationWindow to receive clipboard
-// selection events. Window::receive does not support this (!?)
+// ApplicationWindow for a text editor.  Window::receive answers for every
+// selection, the clipboard included.
 
 #ifndef textwindow_h
 #define textwindow_h
@@ -26,7 +26,6 @@
 class TextEditAppWindow : public ApplicationWindow {
 public:
    TextEditAppWindow(Glyph*);
-   virtual void receive(const Event&);
 };
 
 #endif
