@@ -61,15 +61,15 @@ typedef	struct ieeedouble nativedouble;
 typedef	struct ieeefloat nativefloat;
 #define	ISFRACTION(e)	(1022 - 4 <= (e) && (e) <= 1022 + 15)
 #define	EXTRACTFRACTION(dp, fract) \
-   ((fract) = ((unsigned long)(1<<31)|((dp)->native.mant<<11)|\
+   ((fract) = ((uint32_t)(1<<31)|((dp)->native.mant<<11)|\
       ((dp)->native.mant2>>21)) >> (1022+16-(dp)->native.exp))
 #define	EXTRACTEXPONENT(dp, exponent) ((exponent) = (dp)->native.exp)
 #define	NATIVE2IEEEFLOAT(fp)
 #define	IEEEFLOAT2NATIVE(fp)
 #define	IEEEDOUBLE2NATIVE(dp)
 
-#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((unsigned long *)fp,n)
-#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((unsigned long *)dp,2*n)
+#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((uint32_t *)fp,n)
+#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((uint32_t *)dp,2*n)
 #endif /* IEEEFP */
 
 #ifdef tahoe
@@ -113,8 +113,8 @@ typedef	struct {
 /* the following is to work around a compiler bug... */
 #define	SIGNEXTEND(a,b)	{ char ch; ch = (a); (b) = ch; }
 
-#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((unsigned long *)fp,n)
-#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((unsigned long *)dp,2*n)
+#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((uint32_t *)fp,n)
+#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((uint32_t *)dp,2*n)
 #endif /* tahoe */
 
 #ifdef vax
@@ -172,8 +172,8 @@ typedef	struct {
     *(dp) = t; \
 }
 
-#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((unsigned long *)fp,n)
-#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((unsigned long *)dp,2*n)
+#define	TIFFSwabArrayOfFloat(fp,n)  TIFFSwabArrayOfLong((uint32_t *)fp,n)
+#define	TIFFSwabArrayOfDouble(dp,n) TIFFSwabArrayOfLong((uint32_t *)dp,2*n)
 #endif /* vax */
 
 /*
@@ -187,7 +187,7 @@ typedef	struct ieeedouble {
 #if !defined(_IBMR2)
 	unsigned	sign:1;
 	unsigned	exp:11;
-	unsigned long	mant:20;
+	uint32_t	mant:20;
 	unsigned	mant2;
 #else /* _IBMR2 */
 	unsigned	sign:1;
@@ -198,18 +198,18 @@ typedef	struct ieeedouble {
 #else
 #if !defined(vax)
 #ifdef INT_16_BIT	/* MSDOS C compilers */
-	unsigned long	mant2;
-	unsigned long	mant:20;
-	unsigned long	exp:11;
-	unsigned long	sign:1;
+	uint32_t	mant2;
+	uint32_t	mant:20;
+	uint32_t	exp:11;
+	uint32_t	sign:1;
 #else /* 32 bit ints */
 	unsigned	mant2;
-	unsigned long	mant:20;
+	uint32_t	mant:20;
 	unsigned	exp:11;
 	unsigned	sign:1;
 #endif /* 32 bit ints */
 #else
-	unsigned long	mant:20;
+	uint32_t	mant:20;
 	unsigned	exp:11;
 	unsigned	sign:1;
 	unsigned	mant2;
@@ -221,7 +221,7 @@ typedef	struct ieeefloat {
 #if !defined(_IBMR2)
 	unsigned	sign:1;
 	unsigned	exp:8;
-	unsigned long	mant:23;
+	uint32_t	mant:23;
 #else /* _IBMR2 */
 	unsigned	sign:1;
 	unsigned	exp:8;
@@ -229,11 +229,11 @@ typedef	struct ieeefloat {
 #endif /* _IBMR2 */
 #else
 #ifdef INT_16_BIT	/* MSDOS C compilers */
-	unsigned long	mant:23;
-	unsigned long	exp:8;
-	unsigned long	sign:1;
+	uint32_t	mant:23;
+	uint32_t	exp:8;
+	uint32_t	sign:1;
 #else /* 32 bit ints */
-	unsigned long	mant:23;
+	uint32_t	mant:23;
 	unsigned	exp:8;
 	unsigned	sign:1;
 #endif /* 32 bit ints */

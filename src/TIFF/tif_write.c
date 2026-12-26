@@ -237,7 +237,7 @@ int TIFFWriteRawStrip(TIFF * tif, u_int strip, u_char * data, u_int cc)
  * Write and compress a tile of data.  The
  * tile is selected by the (x,y,z,s) coordinates.
  */
-int TIFFWriteTile(TIFF * tif, u_char * buf, u_long x, u_long y, u_long z, u_int s)
+int TIFFWriteTile(TIFF * tif, u_char * buf, uint32_t x, uint32_t y, uint32_t z, u_int s)
 {
 	if (!TIFFCheckTile(tif, x, y, z, s))
 		return (-1);
@@ -248,7 +248,7 @@ int TIFFWriteTile(TIFF * tif, u_char * buf, u_long x, u_long y, u_long z, u_int 
 	 *     after the output buffer is setup in TIFFBufferSetup.
 	 */
 	return (TIFFWriteEncodedTile(tif,
-	    TIFFComputeTile(tif, x, y, z, s), buf, (u_int)-1));
+	    TIFFComputeTile(tif, x, y, s, z), buf, (u_int)-1));
 }
 
 /*
@@ -359,18 +359,18 @@ static int TIFFSetupStrips(TIFF * tif)
 	td->td_nstrips = td->td_stripsperimage;
 	if (td->td_planarconfig == PLANARCONFIG_SEPARATE)
 		td->td_nstrips *= td->td_samplesperpixel;
-	td->td_stripoffset = (u_long *)
-	    malloc(td->td_nstrips * sizeof (u_long));
-	td->td_stripbytecount = (u_long *)
-	    malloc(td->td_nstrips * sizeof (u_long));
+	td->td_stripoffset = (uint32_t *)
+	    malloc(td->td_nstrips * sizeof (uint32_t));
+	td->td_stripbytecount = (uint32_t *)
+	    malloc(td->td_nstrips * sizeof (uint32_t));
 	if (td->td_stripoffset == NULL || td->td_stripbytecount == NULL)
 		return (0);
 	/*
 	 * Place data at the end-of-file
 	 * (by setting offsets to zero).
 	 */
-	bzero((char *)td->td_stripoffset, td->td_nstrips * sizeof (u_long));
-	bzero((char *)td->td_stripbytecount, td->td_nstrips * sizeof (u_long));
+	bzero((char *)td->td_stripoffset, td->td_nstrips * sizeof (uint32_t));
+	bzero((char *)td->td_stripbytecount, td->td_nstrips * sizeof (uint32_t));
 	TIFFSetFieldBit(tif, FIELD_STRIPOFFSETS);
 	TIFFSetFieldBit(tif, FIELD_STRIPBYTECOUNTS);
 	return (1);
@@ -467,18 +467,18 @@ static int TIFFGrowStrips(TIFF * tif, int delta, char module[])
 	TIFFDirectory *td = &tif->tif_dir;
 
 	assert(td->td_planarconfig == PLANARCONFIG_CONTIG);
-	td->td_stripoffset = (u_long *)realloc(td->td_stripoffset,
-	    (td->td_nstrips + delta) * sizeof (u_long));
-	td->td_stripbytecount = (u_long *)realloc(td->td_stripbytecount,
-	    (td->td_nstrips + delta) * sizeof (u_long));
+	td->td_stripoffset = (uint32_t *)realloc(td->td_stripoffset,
+	    (td->td_nstrips + delta) * sizeof (uint32_t));
+	td->td_stripbytecount = (uint32_t *)realloc(td->td_stripbytecount,
+	    (td->td_nstrips + delta) * sizeof (uint32_t));
 	if (td->td_stripoffset == NULL || td->td_stripbytecount == NULL) {
 		td->td_nstrips = 0;
 		TIFFError(module, "%s: No space to expand strip arrays",
 		    tif->tif_name);
 		return (0);
 	}
-	bzero(td->td_stripoffset+td->td_nstrips, delta*sizeof (u_long));
-	bzero(td->td_stripbytecount+td->td_nstrips, delta*sizeof (u_long));
+	bzero(td->td_stripoffset+td->td_nstrips, delta*sizeof (uint32_t));
+	bzero(td->td_stripbytecount+td->td_nstrips, delta*sizeof (uint32_t));
 	td->td_nstrips += delta;
 	return (1);
 }

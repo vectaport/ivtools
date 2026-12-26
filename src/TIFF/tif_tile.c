@@ -33,21 +33,21 @@
  * Compute which tile an (x,y,z,s) value is in.
  */
 u_int
-TIFFComputeTile(TIFF * tif, u_long x, u_long y, u_int s, u_long z)
+TIFFComputeTile(TIFF * tif, uint32_t x, uint32_t y, u_int s, uint32_t z)
 {
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long dx = td->td_tilewidth;
-	u_long dy = td->td_tilelength;
-	u_long dz = td->td_tiledepth;
+	uint32_t dx = td->td_tilewidth;
+	uint32_t dy = td->td_tilelength;
+	uint32_t dz = td->td_tiledepth;
 	u_int tile = 1;
 
 	if (td->td_imagedepth == 1)
 		z = 0;
-	if (dx == (u_long) -1)
+	if (dx == (uint32_t) -1)
 		dx = td->td_imagewidth;
-	if (dy == (u_long) -1)
+	if (dy == (uint32_t) -1)
 		dy = td->td_imagelength;
-	if (dz == (u_long) -1)
+	if (dz == (uint32_t) -1)
 		dz = td->td_imagedepth;
 	if (dx != 0 && dy != 0 && dz != 0) {
 		u_int xpt = howmany(td->td_imagewidth, dx); 
@@ -69,7 +69,7 @@ TIFFComputeTile(TIFF * tif, u_long x, u_long y, u_int s, u_long z)
  * Check an (x,y,z,s) coordinate
  * against the image bounds.
  */
-int TIFFCheckTile(TIFF * tif, u_long x, u_long y, u_long z, u_int s)
+int TIFFCheckTile(TIFF * tif, uint32_t x, uint32_t y, uint32_t z, u_int s)
 {
 	TIFFDirectory *td = &tif->tif_dir;
 
@@ -104,16 +104,16 @@ u_int
 TIFFNumberOfTiles(TIFF * tif)
 {
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long dx = td->td_tilewidth;
-	u_long dy = td->td_tilelength;
-	u_long dz = td->td_tiledepth;
+	uint32_t dx = td->td_tilewidth;
+	uint32_t dy = td->td_tilelength;
+	uint32_t dz = td->td_tiledepth;
 	u_int ntiles;
 
-	if (dx == (u_long) -1)
+	if (dx == (uint32_t) -1)
 		dx = td->td_imagewidth;
-	if (dy == (u_long) -1)
+	if (dy == (uint32_t) -1)
 		dy = td->td_imagelength;
-	if (dz == (u_long) -1)
+	if (dz == (uint32_t) -1)
 		dz = td->td_imagedepth;
 	ntiles = (dx != 0 && dy != 0 && dz != 0) ?
 	    (howmany(td->td_imagewidth, dx) * howmany(td->td_imagelength, dy) *
@@ -125,11 +125,11 @@ TIFFNumberOfTiles(TIFF * tif)
 /*
  * Compute the # bytes in each row of a tile.
  */
-u_long
+uint32_t
 TIFFTileRowSize(TIFF * tif)
 {
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long rowsize;
+	uint32_t rowsize;
 	
 	if (td->td_tilelength == 0 || td->td_tilewidth == 0)
 		return (0);
@@ -142,11 +142,11 @@ TIFFTileRowSize(TIFF * tif)
 /*
  * Compute the # bytes in a variable length, row-aligned tile.
  */
-u_long
-TIFFVTileSize(TIFF * tif, u_long nrows)
+uint32_t
+TIFFVTileSize(TIFF * tif, uint32_t nrows)
 {
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long tilesize;
+	uint32_t tilesize;
 
 	if (td->td_tilelength == 0 || td->td_tilewidth == 0 ||
 	    td->td_tiledepth == 0)
@@ -162,10 +162,10 @@ TIFFVTileSize(TIFF * tif, u_long nrows)
 		 * horizontal/vertical subsampling area include
 		 * YCbCr data for the extended image.
 		 */
-		u_long w =
+		uint32_t w =
 		    roundup(td->td_tilewidth, td->td_ycbcrsubsampling[0]);
-		u_long rowsize = howmany(w*td->td_bitspersample, 8);
-		u_long samplingarea =
+		uint32_t rowsize = howmany(w*td->td_bitspersample, 8);
+		uint32_t samplingarea =
 		    td->td_ycbcrsubsampling[0]*td->td_ycbcrsubsampling[1];
 		nrows = roundup(nrows, td->td_ycbcrsubsampling[1]);
 		/* NB: don't need howmany here 'cuz everything is rounded */
@@ -179,7 +179,7 @@ TIFFVTileSize(TIFF * tif, u_long nrows)
 /*
  * Compute the # bytes in a row-aligned tile.
  */
-u_long
+uint32_t
 TIFFTileSize(TIFF * tif)
 {
 	return (TIFFVTileSize(tif, tif->tif_dir.td_tilelength));

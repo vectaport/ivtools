@@ -33,7 +33,7 @@
  * Compute which strip a (row,sample) value is in.
  */
 u_int
-TIFFComputeStrip(TIFF * tif, u_long row, u_int sample)
+TIFFComputeStrip(TIFF * tif, uint32_t row, u_int sample)
 {
 	TIFFDirectory *td = &tif->tif_dir;
 	u_int strip;
@@ -67,12 +67,12 @@ TIFFNumberOfStrips(TIFF * tif)
 /*
  * Compute the # bytes in a variable height, row-aligned strip.
  */
-u_long
-TIFFVStripSize(TIFF * tif, u_long nrows)
+uint32_t
+TIFFVStripSize(TIFF * tif, uint32_t nrows)
 {
 	TIFFDirectory *td = &tif->tif_dir;
 
-	if (nrows == (u_long)-1)
+	if (nrows == (uint32_t)-1)
 		nrows = td->td_imagelength;
 #ifdef YCBCR_SUPPORT
 	if (td->td_planarconfig == PLANARCONFIG_CONTIG &&
@@ -85,10 +85,10 @@ TIFFVStripSize(TIFF * tif, u_long nrows)
 		 * horizontal/vertical subsampling area include
 		 * YCbCr data for the extended image.
 		 */
-		u_long w =
+		uint32_t w =
 		    roundup(td->td_imagewidth, td->td_ycbcrsubsampling[0]);
-		u_long scanline = howmany(w*td->td_bitspersample, 8);
-		u_long samplingarea =
+		uint32_t scanline = howmany(w*td->td_bitspersample, 8);
+		uint32_t samplingarea =
 		    td->td_ycbcrsubsampling[0]*td->td_ycbcrsubsampling[1];
 		nrows = roundup(nrows, td->td_ycbcrsubsampling[1]);
 		/* NB: don't need howmany here 'cuz everything is rounded */
@@ -101,8 +101,13 @@ TIFFVStripSize(TIFF * tif, u_long nrows)
 /*
  * Compute the # bytes in a (row-aligned) strip.
  */
-u_long
+uint32_t
 TIFFStripSize(TIFF * tif)
 {
-	return (TIFFVStripSize(tif, tif->tif_dir.td_rowsperstrip));
+	uint32_t nrows = tif->tif_dir.td_rowsperstrip;
+
+	/* a strip being read holds no rows past the end of the image */
+	if (tif->tif_mode == O_RDONLY && nrows > tif->tif_dir.td_imagelength)
+		nrows = tif->tif_dir.td_imagelength;
+	return (TIFFVStripSize(tif, nrows));
 }

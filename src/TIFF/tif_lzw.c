@@ -537,6 +537,8 @@ int LZWDecode(TIFF *tif, u_char *op0, int occ0, u_int s)
 			NextCode(tif, sp, bp, code, GetNextCode);
 			if (code == CODE_EOI)
 				break;
+			if (code >= CODE_CLEAR)	/* corrupt: no such entry yet */
+				break;
 			*op++ = code, occ--;
 			oldcodep = sp->dec_codetab + code;
 			continue;
@@ -546,7 +548,9 @@ int LZWDecode(TIFF *tif, u_char *op0, int occ0, u_int s)
 		/*
 	 	 * Add the new entry to the code table.
 	 	 */
-		assert(&sp->dec_codetab[0] <= free_entp && free_entp < &sp->dec_codetab[CSIZE]);
+		if (free_entp >= &sp->dec_codetab[CSIZE] ||
+		    oldcodep < sp->dec_codetab || codep > free_entp)
+			break;		/* corrupt: no such entry yet */
 		free_entp->next = oldcodep;
 		free_entp->firstchar = free_entp->next->firstchar;
 		free_entp->length = free_entp->next->length+1;
@@ -702,6 +706,8 @@ int LZWDecodeCompat(TIFF *tif, u_char *op0, int occ0, u_int s)
 			NextCode(tif, sp, bp, code, GetNextCodeCompat);
 			if (code == CODE_EOI)
 				break;
+			if (code >= CODE_CLEAR)	/* corrupt: no such entry yet */
+				break;
 			*op++ = code, occ--;
 			oldcodep = sp->dec_codetab + code;
 			continue;
@@ -711,7 +717,9 @@ int LZWDecodeCompat(TIFF *tif, u_char *op0, int occ0, u_int s)
 		/*
 	 	 * Add the new entry to the code table.
 	 	 */
-		assert(&sp->dec_codetab[0] <= free_entp && free_entp < &sp->dec_codetab[CSIZE]);
+		if (free_entp >= &sp->dec_codetab[CSIZE] ||
+		    oldcodep < sp->dec_codetab || codep > free_entp)
+			break;		/* corrupt: no such entry yet */
 		free_entp->next = oldcodep;
 		free_entp->firstchar = free_entp->next->firstchar;
 		free_entp->length = free_entp->next->length+1;

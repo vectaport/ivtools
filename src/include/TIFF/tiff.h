@@ -35,15 +35,21 @@
  *    Seattle, WA  98104
  *    206-622-5500
  */
+#include <stdint.h>
+
 #define	TIFF_VERSION	42
 
 #define	TIFF_BIGENDIAN		0x4d4d
 #define	TIFF_LITTLEENDIAN	0x4949
 
+/*
+ * These two structures are read and written as they lie in memory,
+ * so their members have the sizes they have in the file.
+ */
 typedef	struct {
 	unsigned short tiff_magic;	/* magic number (defines byte order) */
 	unsigned short tiff_version;	/* TIFF version number */
-	unsigned long  tiff_diroff;	/* byte offset to first directory */
+	uint32_t  tiff_diroff;	/* byte offset to first directory */
 } TIFFHeader;
 
 /*
@@ -62,8 +68,8 @@ typedef	struct {
 typedef	struct {
 	unsigned short tdir_tag;	/* see below */
 	unsigned short tdir_type;	/* data type; see below */
-	unsigned long  tdir_count;	/* number of items; length in spec */
-	unsigned long  tdir_offset;	/* byte offset to field data */
+	uint32_t  tdir_count;	/* number of items; length in spec */
+	uint32_t  tdir_offset;	/* byte offset to field data */
 } TIFFDirEntry;
 
 /*

@@ -160,7 +160,7 @@ int TIFFReadRawStrip(TIFF * tif, u_int strip, u_char * buf, u_int size)
 {
 	static char module[] = "TIFFReadRawStrip";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	if (!TIFFCheckRead(tif, 0))
 		return (-1);
@@ -194,7 +194,7 @@ TIFFReadRawStrip1(TIFF * tif, u_int strip, u_char * buf, u_int size, char module
 		}
 #ifdef MMAP_SUPPORT
 	} else {
-		if (td->td_stripoffset[strip] + size > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[strip], size)) {
 			TIFFError(module,
 			    "%s: Seek error at scanline %d, strip %d",
 			    tif->tif_name, tif->tif_row, strip);
@@ -215,7 +215,7 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
 {
 	static char module[] = "TIFFFillStrip";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	bytecount = td->td_stripbytecount[strip];
 #ifdef MMAP_SUPPORT
@@ -235,7 +235,7 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
 		if ((tif->tif_flags & TIFF_MYBUFFER) && tif->tif_rawdata)
 			free(tif->tif_rawdata);
 		tif->tif_flags &= ~TIFF_MYBUFFER;
-		if (td->td_stripoffset[strip] + bytecount > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[strip], bytecount)) {
 			/*
 			 * This error message might seem strange, but it's
 			 * what would happen if a read were done instead.
@@ -288,13 +288,13 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
  * Read and decompress a tile of data.  The
  * tile is selected by the (x,y,z,s) coordinates.
  */
-int TIFFReadTile(TIFF * tif, u_char * buf, u_long x, u_long y, u_long z, u_int s)
+int TIFFReadTile(TIFF * tif, u_char * buf, uint32_t x, uint32_t y, uint32_t z, u_int s)
 {
 	u_int tile;
 
 	if (!TIFFCheckRead(tif, 1) || !TIFFCheckTile(tif, x, y, z, s))
 		return (-1);
-	tile = TIFFComputeTile(tif, x, y, z, s);
+	tile = TIFFComputeTile(tif, x, y, s, z);
 	if ((tile >= tif->tif_dir.td_nstrips)) {
 		TIFFError(tif->tif_name, "%d: Tile out of range, max %d",
 		    tile, tif->tif_dir.td_nstrips);
@@ -337,7 +337,7 @@ int TIFFReadRawTile(TIFF * tif, u_int tile, u_char * buf, u_int size)
 {
 	static char module[] = "TIFFReadRawTile";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	if (!TIFFCheckRead(tif, 1))
 		return (-1);
@@ -371,7 +371,7 @@ TIFFReadRawTile1(TIFF * tif, u_int tile, u_char * buf, u_int size, char module[]
 		}
 #ifdef MMAP_SUPPORT
 	} else {
-		if (td->td_stripoffset[tile] + size > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[tile], size)) {
 			TIFFError(module,
 			    "%s: Seek error at row %d, col %d, tile %d",
 			    tif->tif_name, tif->tif_row, tif->tif_col, tile);
@@ -392,7 +392,7 @@ static int TIFFFillTile(TIFF * tif, u_int tile)
 {
 	static char module[] = "TIFFFillTile";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	bytecount = td->td_stripbytecount[tile];
 #ifdef MMAP_SUPPORT
@@ -412,7 +412,7 @@ static int TIFFFillTile(TIFF * tif, u_int tile)
 		if ((tif->tif_flags & TIFF_MYBUFFER) && tif->tif_rawdata)
 			free(tif->tif_rawdata);
 		tif->tif_flags &= ~TIFF_MYBUFFER;
-		if (td->td_stripoffset[tile] + bytecount > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[tile], bytecount)) {
 			tif->tif_curtile = -1;		/* unknown state */
 			return (0);
 		}

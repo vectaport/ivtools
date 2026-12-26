@@ -42,7 +42,7 @@ int TIFFSwabShort(unsigned short * wp)
 #endif
 
 #ifndef TIFFSwabLong
-int TIFFSwabLong(unsigned long * lp)
+int TIFFSwabLong(uint32_t * lp)
 {
 	register unsigned char *cp = (unsigned char *)lp;
 	int t;
@@ -70,7 +70,7 @@ int TIFFSwabArrayOfShort(unsigned short * wp, int n)
 #endif
 
 #ifndef TIFFSwabArrayOfLong
-int TIFFSwabArrayOfLong(unsigned long * lp, int n)
+int TIFFSwabArrayOfLong(uint32_t * lp, int n)
 {
 	register unsigned char *cp;
 	register int t;

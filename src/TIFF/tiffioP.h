@@ -34,10 +34,10 @@
  * Internal format of a TIFF directory entry.
  */
 typedef	struct {
-	u_long	td_fieldsset[2];	/* bit vector of fields that are set */
+	uint32_t	td_fieldsset[2];	/* bit vector of fields that are set */
 
-	u_long	td_imagewidth, td_imagelength, td_imagedepth;
-	u_long	td_tilewidth, td_tilelength, td_tiledepth;
+	uint32_t	td_imagewidth, td_imagelength, td_imagedepth;
+	uint32_t	td_tilewidth, td_tilelength, td_tiledepth;
 	u_short	td_subfiletype;
 	u_short	td_bitspersample;
 	u_short	td_sampleformat;
@@ -48,19 +48,19 @@ typedef	struct {
 	u_short	td_orientation;
 	u_short	td_samplesperpixel;
 	u_short	td_predictor;
-	u_long	td_rowsperstrip;
-	u_long	td_minsamplevalue, td_maxsamplevalue;	/* XXX */
+	uint32_t	td_rowsperstrip;
+	uint32_t	td_minsamplevalue, td_maxsamplevalue;	/* XXX */
 	float	td_xresolution, td_yresolution;
 	u_short	td_resolutionunit;
 	u_short	td_planarconfig;
 	float	td_xposition, td_yposition;
-	u_long	td_group3options;
-	u_long	td_group4options;
+	uint32_t	td_group3options;
+	uint32_t	td_group4options;
 	u_short	td_pagenumber[2];
 	u_short	td_matteing;
 	u_short	td_cleanfaxdata;
 	u_short	td_badfaxrun;
-	u_long	td_badfaxlines;
+	uint32_t	td_badfaxlines;
 	u_short	*td_colormap[3];
 	u_short	td_halftonehints[2];
 	char	*td_documentname;
@@ -72,10 +72,10 @@ typedef	struct {
 	char	*td_model;
 	char	*td_software;
 	char	*td_pagename;
-	u_long	td_stripsperimage;
-	u_long	td_nstrips;		/* size of offset & bytecount arrays */
-	u_long	*td_stripoffset;
-	u_long	*td_stripbytecount;
+	uint32_t	td_stripsperimage;
+	uint32_t	td_nstrips;		/* size of offset & bytecount arrays */
+	uint32_t	*td_stripoffset;
+	uint32_t	*td_stripbytecount;
 #ifdef YCBCR_SUPPORT
 	float	*td_ycbcrcoeffs;
 	u_short	td_ycbcrsubsampling[2];
@@ -233,8 +233,8 @@ struct tiff {
 #define	TIFF_ISTILED		0x80	/* file is tile, not strip- based */
 #define	TIFF_MAPPED		0x100	/* file is mapped into memory */
 #define	TIFF_POSTENCODE		0x200	/* need call to postencode routine */
-	long	tif_diroff;		/* file offset of current directory */
-	long	tif_nextdiroff;		/* file offset of following directory */
+	uint32_t tif_diroff;		/* file offset of current directory */
+	uint32_t tif_nextdiroff;		/* file offset of following directory */
 	TIFFDirectory tif_dir;		/* internal rep of current directory */
 	TIFFHeader tif_header;		/* file's header block */
 	int const *tif_typeshift;	/* data type shift counts */
@@ -277,6 +277,9 @@ struct tiff {
 #define	isTiled(tif)	(((tif)->tif_flags & TIFF_ISTILED) != 0)
 #ifdef MMAP_SUPPORT
 #define	isMapped(tif)	(((tif)->tif_flags & TIFF_MAPPED) != 0)
+/* nonzero if cc bytes at off run past the mapped file; off+cc can wrap */
+#define	PastEOF(tif, off, cc) \
+	((cc) > (tif)->tif_size || (off) > (tif)->tif_size - (cc))
 #else
 #define	isMapped(tif)	0		/* force dead code */
 #endif

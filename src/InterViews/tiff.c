@@ -40,18 +40,17 @@
 typedef	unsigned char u_char;
 typedef	unsigned short u_short;
 typedef	unsigned int u_int;
-typedef	unsigned long u_long;
 typedef unsigned char RGBvalue;
 
 class TIFFRasterImpl;
 
 typedef void (TIFFRasterImpl::*tileContigRoutineIv)(
-    u_long*, const u_char*, const RGBvalue*, u_long, u_long, int, int
+    uint32_t*, const u_char*, const RGBvalue*, uint32_t, uint32_t, int, int
 );
 
 typedef void (TIFFRasterImpl::*tileSeparateRoutineIv)(
-    u_long*, const u_char*, const u_char*, const u_char*,
-    const RGBvalue*, u_long, u_long, int, int
+    uint32_t*, const u_char*, const u_char*, const u_char*,
+    const RGBvalue*, uint32_t, uint32_t, int, int
 );
 
 class TIFFRasterImpl {
@@ -59,7 +58,7 @@ private:
     friend class TIFFRaster;
 
     TIFF*	tif_;
-    u_long*	raster_;		/* packed image data */
+    uint32_t*	raster_;		/* packed image data */
     u_short	bitspersample_;
     u_short	samplesperpixel_;
     u_short	photometric_;
@@ -68,75 +67,75 @@ private:
     u_short*	greencmap_;
     u_short*	bluecmap_;
 
-    u_long**	BWmap_;			/* B&W mapping table */
-    u_long**	PALmap_;		/* palette image mapping table */
+    uint32_t**	BWmap_;			/* B&W mapping table */
+    uint32_t**	PALmap_;		/* palette image mapping table */
 
     TIFFRasterImpl();
     ~TIFFRasterImpl();
 
     Raster* load(const char* filename);
 
-    boolean gt(u_long w, u_long h);
-    boolean gtTileContig(const RGBvalue* Map, u_long h, u_long w);
-    boolean gtTileSeparate(const RGBvalue* Map, u_long h, u_long w);
-    boolean gtStripContig(const RGBvalue* Map, u_long h, u_long w);
-    boolean gtStripSeparate(const RGBvalue* Map, u_long h, u_long w);
+    boolean gt(uint32_t w, uint32_t h);
+    boolean gtTileContig(const RGBvalue* Map, uint32_t h, uint32_t w);
+    boolean gtTileSeparate(const RGBvalue* Map, uint32_t h, uint32_t w);
+    boolean gtStripContig(const RGBvalue* Map, uint32_t h, uint32_t w);
+    boolean gtStripSeparate(const RGBvalue* Map, uint32_t h, uint32_t w);
 
-    u_long setorientation(u_long h);
+    uint32_t setorientation(uint32_t h);
     boolean makebwmap(RGBvalue* Map);
     boolean makecmap(
 	const u_short* rmap, const u_short* gmap, const u_short* bmap
     );
 
     void put8bitcmaptile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put4bitcmaptile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put2bitcmaptile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put1bitcmaptile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put1bitbwtile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put2bitbwtile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void put4bitbwtile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void putRGBgreytile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void putRGBcontig8bittile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void putRGBcontig16bittile(
-	u_long* dest, const u_char* src, const RGBvalue* Map,
-	u_long w, u_long h, int fromskew, int toskew
+	uint32_t* dest, const u_char* src, const RGBvalue* Map,
+	uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void putRGBseparate8bittile(
-	u_long* dest,
+	uint32_t* dest,
 	const u_char* red, const u_char* green, const u_char* blue,
-	const RGBvalue* Map, u_long w, u_long h, int fromskew, int toskew
+	const RGBvalue* Map, uint32_t w, uint32_t h, int fromskew, int toskew
     );
     void putRGBseparate16bittile(
-	u_long* dest,
+	uint32_t* dest,
 	const u_char* red, const u_char* green, const u_char* blue,
-	const RGBvalue* Map, u_long w, u_long h, int fromskew, int toskew
+	const RGBvalue* Map, uint32_t w, uint32_t h, int fromskew, int toskew
     );
 
     tileContigRoutineIv pickTileContigCase(const RGBvalue* Map);
@@ -177,9 +176,9 @@ Raster* TIFFRasterImpl::load(const char* filename) {
 	TIFFClose(tif_);
 	return nil;
     }
-    u_long width;
+    uint32_t width;
     TIFFGetField(tif_, TIFFTAG_IMAGEWIDTH, &width);
-    u_long height;
+    uint32_t height;
     TIFFGetField(tif_, TIFFTAG_IMAGELENGTH, &height);
     if (!TIFFGetField(tif_, TIFFTAG_PHOTOMETRIC, &photometric_)) {
 	switch (samplesperpixel_) {
@@ -194,32 +193,38 @@ Raster* TIFFRasterImpl::load(const char* filename) {
 	    return nil;
 	}
     }
+    /* pixel offsets are computed in 32 bits */
+    if (width == 0 || height == 0 || width > 0x7fffffff / height) {
+	TIFFError(TIFFFileName(tif_), "Bad image size");
+	TIFFClose(tif_);
+	return nil;
+    }
     Raster* r = nil;
-    raster_ = new u_long[width * height];
+    raster_ = new uint32_t[width * height];
     BWmap_ = nil;
     PALmap_ = nil;
     if (raster_ != nil && gt(width, height)) {
 	/* create raster_ from packed image data */
 	r = new Raster(width, height);
 	for (long i = height - 1; i >= 0; i--) {
-	    u_char* c = (u_char*) (raster_ + i*width);
+	    const uint32_t* c = raster_ + i*width;
 	    /* should use a lookup table here */
-	    for (u_long j = 0; j < width; j++) {
+	    for (uint32_t j = 0; j < width; j++) {
 		r->poke(
 		    j, i,
-		    ColorIntensity(float(c[3]) / float(0xff)),
-		    ColorIntensity(float(c[2]) / float(0xff)),
-		    ColorIntensity(float(c[1]) / float(0xff)),
+		    ColorIntensity(float(*c & 0xff) / float(0xff)),
+		    ColorIntensity(float((*c >> 8) & 0xff) / float(0xff)),
+		    ColorIntensity(float((*c >> 16) & 0xff) / float(0xff)),
 		    1.0
 		);
-		c += sizeof (u_long);
+		c++;
 	    }
 	}
     }
     TIFFClose(tif_);
-    delete raster_;
-    delete BWmap_;
-    delete PALmap_;
+    delete [] raster_;
+    free(BWmap_);
+    free(PALmap_);
     return r;
 }
 
@@ -234,7 +239,7 @@ static int checkcmap(
     return 8;
 }
 
-boolean TIFFRasterImpl::gt(u_long w, u_long h) {
+boolean TIFFRasterImpl::gt(uint32_t w, uint32_t h) {
     u_short minsamplevalue;
     u_short maxsamplevalue;
     u_short planarconfig;
@@ -257,7 +262,16 @@ boolean TIFFRasterImpl::gt(u_long w, u_long h) {
 	int x, range;
 
 	range = maxsamplevalue - minsamplevalue;
-	Map = new RGBvalue[range + 1];
+	if (range <= 0) {
+	    TIFFError(TIFFFileName(tif_), "Bad sample value range");
+	    return false;
+	}
+	/* any sample can index the map, whatever range the file claims */
+	int nvalues = 1 << bitspersample_;
+	if (nvalues <= range) {
+	    nvalues = range + 1;
+	}
+	Map = new RGBvalue[nvalues];
 	if (Map == nil) {
 	    TIFFError(
 		TIFFFileName(tif_),
@@ -274,6 +288,9 @@ boolean TIFFRasterImpl::gt(u_long w, u_long h) {
 		Map[x] = (x * 255) / range;
 	    }
 	}
+	for (; x < nvalues; x++) {
+	    Map[x] = Map[range];
+	}
 	if (photometric_ != PHOTOMETRIC_RGB && bitspersample_ != 8) {
 	    /*
 	     * Use photometric mapping table to construct
@@ -282,7 +299,7 @@ boolean TIFFRasterImpl::gt(u_long w, u_long h) {
 	    if (!makebwmap(Map)) {
 		return false;
 	    }
-	    delete Map;			/* no longer need Map, free it */
+	    delete [] Map;			/* no longer need Map, free it */
 	    Map = nil;
 	}
 	break;
@@ -304,7 +321,7 @@ boolean TIFFRasterImpl::gt(u_long w, u_long h) {
 	    ) == 16
 	) {
 	    int i;
-	    for (i = (1 << bitspersample_) - 1; i > 0; i--) {
+	    for (i = (1 << bitspersample_) - 1; i >= 0; i--) {
 #define	CVT(x)		(((x) * 255) / ((1L<<16)-1))
 		redcmap_[i] = (u_short) CVT(redcmap_[i]);
 		greencmap_[i] = (u_short) CVT(greencmap_[i]);
@@ -331,12 +348,12 @@ boolean TIFFRasterImpl::gt(u_long w, u_long h) {
 	e = TIFFIsTiled(tif_) ? 
 	    gtTileContig(Map, h, w) : gtStripContig(Map, h, w);
     }
-    delete Map;
+    delete [] Map;
     return e;
 }
 
-u_long TIFFRasterImpl::setorientation(u_long h) {
-    u_long y;
+uint32_t TIFFRasterImpl::setorientation(uint32_t h) {
+    uint32_t y;
 
     if (!TIFFGetField(tif_, TIFFTAG_ORIENTATION, &orientation_)) {
 	orientation_ = ORIENTATION_TOPLEFT;
@@ -366,27 +383,63 @@ u_long TIFFRasterImpl::setorientation(u_long h) {
 }
 
 /*
+ * Bytes in one strip or tile, or 0 if nplanes of them exceed 31 bits.
+ */
+static uint32_t planebytes(
+    uint32_t width, uint32_t rows, uint32_t depth, u_int bits, u_int nplanes
+) {
+    const uint32_t maxbytes = 0x7fffffff;
+    if (width == 0 || rows == 0 || depth == 0 ||
+	width > maxbytes || rows > maxbytes
+    ) {
+	return 0;
+    }
+    uint64_t n = (uint64_t(width) * bits + 7) / 8;
+    if (n > maxbytes / rows) {
+	return 0;
+    }
+    n *= rows;
+    if (n > maxbytes / depth) {
+	return 0;
+    }
+    n *= depth;
+    return n > maxbytes / nplanes ? 0 : uint32_t(n);
+}
+
+/*
  * Get an tile-organized image that has
  *    PlanarConfiguration contiguous if SamplesPerPixel > 1
  * or
  *    SamplesPerPixel == 1
  */    
-boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, u_long h, u_long w) {
-    u_char* buf = new u_char[TIFFTileSize(tif_)];
+boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, uint32_t h, uint32_t w) {
+    uint32_t tw;
+    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
+    uint32_t th;
+    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
+    uint32_t td = 1;
+    TIFFGetField(tif_, TIFFTAG_TILEDEPTH, &td);
+    uint32_t tilesize = planebytes(tw, th, td, bitspersample_ * samplesperpixel_, 1);
+    if (tilesize == 0 || tilesize != TIFFTileSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad tile size");
+	return false;
+    }
+    u_char* buf = new u_char[tilesize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for tile buffer");
 	return false;
     }
     tileContigRoutineIv put = pickTileContigCase(Map);
-    u_long tw;
-    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
-    u_long th;
-    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
-    u_long y = setorientation(h);
+    if (put == 0) {
+	TIFFError(TIFFFileName(tif_), "Can not handle this kind of image");
+	delete [] buf;
+	return false;
+    }
+    uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -tw+-w : -tw+w);
-    for (u_long row = 0; row < h; row += th) {
-	u_long nrow = (row + th > h ? h - row : th);
-	for (u_long col = 0; col < w; col += tw) {
+    for (uint32_t row = 0; row < h; row += th) {
+	uint32_t nrow = (row + th > h ? h - row : th);
+	for (uint32_t col = 0; col < w; col += tw) {
 	    if (TIFFReadTile(tif_, buf, col, row, 0, 0) < 0) {
 		break;
 	    }
@@ -395,7 +448,7 @@ boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, u_long h, u_long w) {
 		 * Tile is clipped horizontally.  Calculate
 		 * visible portion and skewing factors.
 		 */
-		u_long npix = w - col;
+		uint32_t npix = w - col;
 		int fromskew = (int)(tw - npix);
 		(this->*put)(
 		    raster_ + y*w + col, buf, Map,
@@ -419,9 +472,19 @@ boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, u_long h, u_long w) {
  * We assume that all such images are RGB.
  */    
 boolean TIFFRasterImpl::gtTileSeparate(
-    const RGBvalue* Map, u_long h, u_long w
+    const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    u_long tilesize = TIFFTileSize(tif_);
+    uint32_t tw;
+    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
+    uint32_t th;
+    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
+    uint32_t td = 1;
+    TIFFGetField(tif_, TIFFTAG_TILEDEPTH, &td);
+    uint32_t tilesize = planebytes(tw, th, td, bitspersample_, 3);
+    if (tilesize == 0 || tilesize != TIFFTileSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad tile size");
+	return false;
+    }
     u_char* buf = new u_char[3*tilesize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for tile buffer");
@@ -431,15 +494,16 @@ boolean TIFFRasterImpl::gtTileSeparate(
     u_char* g = r + tilesize;
     u_char* b = g + tilesize;
     tileSeparateRoutineIv put = pickTileSeparateCase(Map);
-    u_long tw;
-    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
-    u_long th;
-    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
-    u_long y = setorientation(h);
+    if (put == 0) {
+	TIFFError(TIFFFileName(tif_), "Can not handle this kind of image");
+	delete [] buf;
+	return false;
+    }
+    uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -tw+-w : -tw+w);
-    for (u_long row = 0; row < h; row += th) {
-	u_long nrow = (row + th > h ? h - row : th);
-	for (u_long col = 0; col < w; col += tw) {
+    for (uint32_t row = 0; row < h; row += th) {
+	uint32_t nrow = (row + th > h ? h - row : th);
+	for (uint32_t col = 0; col < w; col += tw) {
 	    if (TIFFReadTile(tif_, r, col, row, 0, 0) < 0) {
 		break;
 	    }
@@ -454,7 +518,7 @@ boolean TIFFRasterImpl::gtTileSeparate(
 		 * Tile is clipped horizontally.  Calculate
 		 * visible portion and skewing factors.
 		 */
-		u_long npix = w - col;
+		uint32_t npix = w - col;
 		int fromskew = (int)(tw - npix);
 		(this->*put)(
 		    raster_ + y*w + col, r, g, b, Map,
@@ -479,23 +543,36 @@ boolean TIFFRasterImpl::gtTileSeparate(
  *    SamplesPerPixel == 1
  */    
 boolean TIFFRasterImpl::gtStripContig(
-    const RGBvalue* Map, u_long h, u_long w
+    const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    u_char* buf = new u_char[TIFFStripSize(tif_)];
+    uint32_t rowsperstrip = (uint32_t) -1L;
+    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
+    if (rowsperstrip > h) {
+	rowsperstrip = h;
+    }
+    uint32_t stripsize = planebytes(w, rowsperstrip, 1, bitspersample_ * samplesperpixel_, 1);
+    if (stripsize == 0 || stripsize != TIFFStripSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad strip size");
+	return false;
+    }
+    u_char* buf = new u_char[stripsize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for strip buffer");
 	return (false);
     }
     tileContigRoutineIv put = pickTileContigCase(Map);
-    u_long y = setorientation(h);
+    if (put == 0) {
+	TIFFError(TIFFFileName(tif_), "Can not handle this kind of image");
+	delete [] buf;
+	return false;
+    }
+    uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -w + -w : -w + w);
-    u_long rowsperstrip = (u_long) -1L;
-    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
-    u_long imagewidth;
+    uint32_t imagewidth;
     TIFFGetField(tif_, TIFFTAG_IMAGEWIDTH, &imagewidth);
     int scanline = TIFFScanlineSize(tif_);
     int fromskew = (int)(w < imagewidth ? imagewidth - w : 0);
-    for (u_long row = 0; row < h; row += rowsperstrip) {
+    for (uint32_t row = 0; row < h; row += rowsperstrip) {
 	u_int nrow = u_int(row + rowsperstrip > h ? h - row : rowsperstrip);
 	if (TIFFReadEncodedStrip(
 	    tif_, TIFFComputeStrip(tif_, row, 0), buf, nrow*scanline) < 0
@@ -516,23 +593,35 @@ boolean TIFFRasterImpl::gtStripContig(
  * We assume that all such images are RGB.
  */
 boolean TIFFRasterImpl::gtStripSeparate(
-    const RGBvalue* Map, u_long h, u_long w
+    const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    u_long stripsize = TIFFStripSize(tif_);
+    uint32_t rowsperstrip = (uint32_t) -1L;
+    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
+    if (rowsperstrip > h) {
+	rowsperstrip = h;
+    }
+    uint32_t stripsize = planebytes(w, rowsperstrip, 1, bitspersample_, 3);
+    if (stripsize == 0 || stripsize != TIFFStripSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad strip size");
+	return false;
+    }
     u_char* buf = new u_char[3*stripsize];
     u_char* r = buf;
     u_char* g = r + stripsize;
     u_char* b = g + stripsize;
     tileSeparateRoutineIv put = pickTileSeparateCase(Map);
-    u_long y = setorientation(h);
+    if (put == 0) {
+	TIFFError(TIFFFileName(tif_), "Can not handle this kind of image");
+	delete [] buf;
+	return false;
+    }
+    uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -w + -w : -w + w);
-    u_long rowsperstrip = (u_long) -1L;
-    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
-    u_long imagewidth;
+    uint32_t imagewidth;
     TIFFGetField(tif_, TIFFTAG_IMAGEWIDTH, &imagewidth);
     int scanline = TIFFScanlineSize(tif_);
     int fromskew = (int)(w < imagewidth ? imagewidth - w : 0);
-    for (u_long row = 0; row < h; row += rowsperstrip) {
+    for (uint32_t row = 0; row < h; row += rowsperstrip) {
 	u_int nrow = u_int(row + rowsperstrip > h ? h - row : rowsperstrip);
 	if (TIFFReadEncodedStrip(
 	    tif_, TIFFComputeStrip(tif_, row, 0), r, nrow*scanline) < 0
@@ -556,7 +645,7 @@ boolean TIFFRasterImpl::gtStripSeparate(
     return true;
 }
 
-#define	PACK(r,g,b)	((u_long)(r))|(((u_long)(g))<<8)|(((u_long)(b))<<16)
+#define	PACK(r,g,b)	((uint32_t)(r))|(((uint32_t)(g))<<8)|(((uint32_t)(b))<<16)
 
 /*
  * Greyscale images with less than 8 bits/sample are handled
@@ -569,14 +658,14 @@ boolean TIFFRasterImpl::makebwmap(RGBvalue* Map) {
     int i;
     int nsamples = 8 / bitspersample_;
 
-    BWmap_ = (u_long **)malloc(
-	256*sizeof (u_long *)+(256*nsamples*sizeof(u_long))
+    BWmap_ = (uint32_t **)malloc(
+	256*sizeof (uint32_t *)+(256*nsamples*sizeof(uint32_t))
     );
     if (BWmap_ == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for B&W mapping table");
 	return false;
     }
-    u_long* p = (u_long*)(BWmap_ + 256);
+    uint32_t* p = (uint32_t*)(BWmap_ + 256);
     for (i = 0; i < 256; i++) {
 	BWmap_[i] = p;
 	switch (bitspersample_) {
@@ -620,16 +709,16 @@ boolean TIFFRasterImpl::makecmap(
 ) {
     int i;
     int nsamples = 8 / bitspersample_;
-    u_long *p;
+    uint32_t *p;
 
-    PALmap_ = (u_long **)malloc(
-	256*sizeof (u_long *)+(256*nsamples*sizeof(u_long))
+    PALmap_ = (uint32_t **)malloc(
+	256*sizeof (uint32_t *)+(256*nsamples*sizeof(uint32_t))
     );
     if (PALmap_ == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for Palette mapping table");
 	return (false);
     }
-    p = (u_long *)(PALmap_ + 256);
+    p = (uint32_t *)(PALmap_ + 256);
     for (i = 0; i < 256; i++) {
 	PALmap_[i] = p;
 #define	CMAP(x)	\
@@ -689,7 +778,7 @@ c = x; *p++ = PACK(rmap[c]&0xff, gmap[c]&0xff, bmap[c]&0xff);
 #define	CASE4(x,op)	switch (x) { case 3: op; case 2: op; case 1: op; }
 
 #define	UNROLL8(w, op1, op2) {		\
-	u_long x;			\
+	uint32_t x;			\
 	for (x = w; x >= 8; x -= 8) {	\
 	    op1;			\
 	    REPEAT8(op2);		\
@@ -700,7 +789,7 @@ c = x; *p++ = PACK(rmap[c]&0xff, gmap[c]&0xff, bmap[c]&0xff);
 	}				\
 }
 #define	UNROLL4(w, op1, op2) {		\
-	u_long x;			\
+	uint32_t x;			\
 	for (x = w; x >= 4; x -= 4) {	\
 	    op1;			\
 	    REPEAT4(op2);		\
@@ -711,7 +800,7 @@ c = x; *p++ = PACK(rmap[c]&0xff, gmap[c]&0xff, bmap[c]&0xff);
 	}				\
 }
 #define	UNROLL2(w, op1, op2) {		\
-	u_long x;			\
+	uint32_t x;			\
 	for (x = w; x >= 2; x -= 2) {	\
 	    op1;			\
 	    REPEAT2(op2);		\
@@ -728,10 +817,10 @@ c = x; *p++ = PACK(rmap[c]&0xff, gmap[c]&0xff, bmap[c]&0xff);
  * 8-bit palette => RGB
  */
 void TIFFRasterImpl::put8bitcmaptile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
     while (h-- > 0) {
@@ -745,13 +834,13 @@ void TIFFRasterImpl::put8bitcmaptile(
  * 4-bit palette => RGB
  */
 void TIFFRasterImpl::put4bitcmaptile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long *bw;
+    uint32_t *bw;
 
     fromskew /= 2;
     while (h-- > 0) {
@@ -765,13 +854,13 @@ void TIFFRasterImpl::put4bitcmaptile(
  * 2-bit palette => RGB
  */
 void TIFFRasterImpl::put2bitcmaptile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long *bw;
+    uint32_t *bw;
 
     fromskew /= 4;
     while (h-- > 0) {
@@ -785,13 +874,13 @@ void TIFFRasterImpl::put2bitcmaptile(
  * 1-bit palette => RGB
  */
 void TIFFRasterImpl::put1bitcmaptile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long *bw;
+    uint32_t *bw;
 
     fromskew /= 8;
     while (h-- > 0) {
@@ -805,13 +894,13 @@ void TIFFRasterImpl::put1bitcmaptile(
  * 1-bit bilevel => RGB
  */
 void TIFFRasterImpl::put1bitbwtile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long* bw;
+    uint32_t* bw;
 
     fromskew /= 8;
     while (h-- > 0) {
@@ -825,13 +914,13 @@ void TIFFRasterImpl::put1bitbwtile(
  * 2-bit greyscale => RGB
  */
 void TIFFRasterImpl::put2bitbwtile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long* bw;
+    uint32_t* bw;
 
     fromskew /= 4;
     while (h-- > 0) {
@@ -845,13 +934,13 @@ void TIFFRasterImpl::put2bitbwtile(
  * 4-bit greyscale => RGB
  */
 void TIFFRasterImpl::put4bitbwtile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue*,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long* bw;
+    uint32_t* bw;
 
     fromskew /= 2;
     while (h-- > 0) {
@@ -865,16 +954,16 @@ void TIFFRasterImpl::put4bitbwtile(
  * 8-bit packed samples => RGB
  */
 void TIFFRasterImpl::putRGBcontig8bittile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue* Map,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
     fromskew *= samplesperpixel_;
     if (Map) {
 	while (h-- > 0) {
-	    u_long x;
+	    uint32_t x;
 	    for (x = w; x-- > 0;) {
 		*cp++ = PACK(Map[pp[0]], Map[pp[1]], Map[pp[2]]);
 		pp += samplesperpixel_;
@@ -897,13 +986,14 @@ void TIFFRasterImpl::putRGBcontig8bittile(
  * 16-bit packed samples => RGB
  */
 void TIFFRasterImpl::putRGBcontig16bittile(
-    u_long* cp,
-    const u_char* pp,
+    uint32_t* cp,
+    const u_char* bytes,
     const RGBvalue* Map,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long x;
+    uint32_t x;
+    const u_short* pp = (const u_short*)bytes;
 
     fromskew *= samplesperpixel_;
     if (Map) {
@@ -918,7 +1008,7 @@ void TIFFRasterImpl::putRGBcontig16bittile(
     } else {
 	while (h-- > 0) {
 	    for (x = w; x-- > 0;) {
-		*cp++ = PACK(pp[0], pp[1], pp[2]);
+		*cp++ = PACK(pp[0] >> 8, pp[1] >> 8, pp[2] >> 8);
 		pp += samplesperpixel_;
 	    }
 	    cp += toskew;
@@ -931,16 +1021,16 @@ void TIFFRasterImpl::putRGBcontig16bittile(
  * 8-bit unpacked samples => RGB
  */
 void TIFFRasterImpl::putRGBseparate8bittile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* r, const u_char* g, const u_char* b,
     const RGBvalue* Map,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 )
 {
     if (Map) {
 	while (h-- > 0) {
-	    u_long x;
+	    uint32_t x;
 	    for (x = w; x > 0; x--)
 		*cp++ = PACK(Map[*r++], Map[*g++], Map[*b++]);
 	    SKEW(r, g, b, fromskew);
@@ -959,13 +1049,16 @@ void TIFFRasterImpl::putRGBseparate8bittile(
  * 16-bit unpacked samples => RGB
  */
 void TIFFRasterImpl::putRGBseparate16bittile(
-    u_long* cp,
-    const u_char* r, const u_char* g, const u_char* b,
+    uint32_t* cp,
+    const u_char* red, const u_char* green, const u_char* blue,
     const RGBvalue* Map,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
-    u_long x;
+    uint32_t x;
+    const u_short* r = (const u_short*)red;
+    const u_short* g = (const u_short*)green;
+    const u_short* b = (const u_short*)blue;
 
     if (Map) {
 	while (h-- > 0) {
@@ -977,7 +1070,7 @@ void TIFFRasterImpl::putRGBseparate16bittile(
     } else {
 	while (h-- > 0) {
 	    for (x = 0; x < w; x++)
-		*cp++ = PACK(*r++, *g++, *b++);
+		*cp++ = PACK(*r++ >> 8, *g++ >> 8, *b++ >> 8);
 	    SKEW(r, g, b, fromskew);
 	    cp += toskew;
 	}
@@ -988,14 +1081,14 @@ void TIFFRasterImpl::putRGBseparate16bittile(
  * 8-bit greyscale => RGB
  */
 void TIFFRasterImpl::putRGBgreytile(
-    u_long* cp,
+    uint32_t* cp,
     const u_char* pp,
     const RGBvalue* Map,
-    u_long w, u_long h,
+    uint32_t w, uint32_t h,
     int fromskew, int toskew
 ) {
     while (h-- > 0) {
-	u_long x;
+	uint32_t x;
 	for (x = w; x-- > 0;) {
 	    RGBvalue c = Map[*pp++];
 	    *cp++ = PACK(c,c,c);
@@ -1012,9 +1105,12 @@ tileContigRoutineIv TIFFRasterImpl::pickTileContigCase(const RGBvalue*) {
     tileContigRoutineIv put = 0;
     switch (photometric_) {
     case PHOTOMETRIC_RGB:
+	if (samplesperpixel_ < 3) {
+	    break;
+	}
 	if (bitspersample_ == 8) {
 	    put = &TIFFRasterImpl::putRGBcontig8bittile;
-	} else {
+	} else if (bitspersample_ == 16) {
 	    put = &TIFFRasterImpl::putRGBcontig16bittile;
 	}
 	break;
@@ -1049,5 +1145,8 @@ tileSeparateRoutineIv TIFFRasterImpl::pickTileSeparateCase(const RGBvalue*) {
     if (bitspersample_ == 8) {
 	return &TIFFRasterImpl::putRGBseparate8bittile;
     }
-    return &TIFFRasterImpl::putRGBseparate16bittile;
+    if (bitspersample_ == 16) {
+	return &TIFFRasterImpl::putRGBseparate16bittile;
+    }
+    return 0;
 }
