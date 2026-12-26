@@ -413,15 +413,19 @@ So the buffer belongs to the canvas, and drawing calls target it at any
 time. It is a `Pixmap` under X and a `QImage` under Qt, which
 `paintEvent()` copies to the widget. Qt already double-buffers every
 widget, so the Qt side never chooses between front and back buffers:
-`start_buffering()` there only holds back the widget's copy, and
-`front_buffer()`/`back_buffer()` are X-side detail.
+`front_buffer()`/`back_buffer()` are X-side detail. Qt can repaint a
+widget for its own reasons, so from `start_buffering()` to
+`finish_buffering()` the widget copies a second image, holding the pixels
+as last presented.
 
 The rest maps directly:
 
-- **`present()` of a rectangle** is `update(QRect)`.
+- **`present()` of a rectangle** is `update(QRect)`, after copying it to that
+  second image while buffering.
 - **The damage** is a rectangle the rep keeps, widened to whole pixels.
 - **`start_repair()`/`finish_repair()`** hold a `QPainter` on the image,
-  clipped to the damage.
+  clipped to the damage. A 2.6 `Painter` drawing during a repair uses it
+  too, its own clip narrowing the damage.
 
 Rubberbands draw through the 2.6 `Painter`, which does XOR on the image
 with `QPainter`'s raster operations. Unidraw's own rubberbands haven't run

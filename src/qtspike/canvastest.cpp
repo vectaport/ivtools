@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QPaintEvent>
+#include <QPainter>
 #include <QWidget>
 
 #include <stdio.h>
@@ -24,9 +25,11 @@ void check(bool ok, const char* what) {
     if (!ok) ++failures;
 }
 
-/* Records what it was asked to repaint. */
+/* Copies the canvas as WindowWidget does, and records what it was asked to
+ * repaint. */
 class Host : public QWidget {
 public:
+    CanvasRep* rep = nullptr;
     QRegion painted;
     QRegion take() {
         for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
@@ -35,13 +38,24 @@ public:
         return r;
     }
 protected:
-    void paintEvent(QPaintEvent* e) override { painted += e->region(); }
+    void paintEvent(QPaintEvent* e) override {
+        painted += e->region();
+        QPainter p(this);
+        if (rep != nullptr) p.drawImage(0, 0, rep->shown());
+    }
 };
 
 const int W = 200, H = 100;
 
 QRgb at(Canvas& c, int x, int y) {
     const QImage& i = c.rep()->image_;
+    qreal d = i.devicePixelRatio();
+    return i.pixel(int((x + 0.5) * d), int((H - 1 - y + 0.5) * d));
+}
+
+/* the pixel a repaint of the widget shows now, whoever asked for it */
+QRgb seen(Host& h, int x, int y) {
+    QImage i = h.grab().toImage();
     qreal d = i.devicePixelRatio();
     return i.pixel(int((x + 0.5) * d), int((H - 1 - y + 0.5) * d));
 }
@@ -58,6 +72,7 @@ int canvas_test() {
     CanvasRep& rep = *c.rep();
     int notified = 0;
     rep.widget_ = &host;
+    host.rep = &rep;
     rep.buffered_ = true;
     rep.on_damage_ = [&notified]() { ++notified; };
     c.psize(W, H);
@@ -81,13 +96,22 @@ int canvas_test() {
         p.FillRect(&c, 30, 10, 39, 19);
         check(at(c, 35, 15) == RED, "buffered drawing reaches the buffer");
         check(host.take().isEmpty(), "buffered drawing is not shown");
+        check(seen(host, 35, 15) == WHITE && seen(host, 15, 15) == RED,
+              "a repaint while buffering shows the last presented pixels");
+        p.FillRect(&c, 70, 10, 79, 19);
+        host.take();
         c.present(30, 10, 39, 19);
         check(host.take() == QRegion(30, H - 20, 10, 10),
               "present() shows exactly its inclusive rectangle");
+        check(seen(host, 35, 15) == RED && seen(host, 75, 15) == WHITE,
+              "present() of a rectangle leaves the rest held back");
+        host.take();
         c.present(39, 10, 30, 19);
         check(host.take().isEmpty(), "present() of an empty rectangle shows nothing");
         c.present();
         check(host.take() == QRegion(0, 0, W, H), "present() shows the whole canvas");
+        check(seen(host, 75, 15) == RED, "present() leaves nothing held back");
+        host.take();
         c.finish_buffering();
         p.FillRect(&c, 50, 10, 59, 19);
         check(!host.take().isEmpty(), "drawing is shown again after finish_buffering()");
@@ -119,7 +143,23 @@ int canvas_test() {
     c.fill_rect(0, 0, W, H, white);
     check(at(c, 115, 25) == WHITE && at(c, 15, 15) == RED,
           "popping it returns to the damage, not the canvas");
-    host.take();
+    {
+        Painter p;
+        p.SetColors(red, white);
+        p.FillRect(&c, 90, 0, 199, 99);
+        check(at(c, 105, 25) == RED && at(c, 129, 49) == RED,
+              "a Painter draws in the damage");
+        check(at(c, 99, 25) == WHITE && at(c, 130, 25) == WHITE &&
+              at(c, 105, 19) == WHITE && at(c, 105, 50) == WHITE,
+              "a Painter leaves the damage's neighbors alone");
+        p.SetColors(white, red);
+        p.Clip(&c, 0, 0, 109, 99);
+        p.FillRect(&c, 90, 0, 199, 99);
+        check(at(c, 105, 25) == WHITE && at(c, 99, 25) == WHITE &&
+              at(c, 115, 25) == RED,
+              "a Painter's own clip narrows the damage");
+    }
+    check(host.take().isEmpty(), "drawing during a repair is not shown yet");
     c.finish_repair();
     check(!c.any_damage() && host.take() == QRegion(100, H - 50, 30, 30),
           "finish_repair() shows the damage and clears it");
@@ -129,6 +169,7 @@ int canvas_test() {
           "redraw() of undamaged pixels only shows them");
 
     rep.widget_ = nullptr;
+    host.rep = nullptr;
     Resource::unref(red);
     Resource::unref(white);
     printf("%d failure%s\n", failures, failures == 1 ? "" : "s");

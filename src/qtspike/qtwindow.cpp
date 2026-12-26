@@ -245,10 +245,10 @@ void WindowWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
     if (window_ == nullptr) return;
     CanvasRep& c = *window_->rep()->canvas_->rep();
-    if (c.image_.isNull()) {
+    if (c.shown().isNull()) {
         p.fillRect(rect(), Qt::white);
     } else {
-        p.drawImage(0, 0, c.image_);
+        p.drawImage(0, 0, c.shown());
     }
 }
 

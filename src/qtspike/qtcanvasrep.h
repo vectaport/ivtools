@@ -26,6 +26,7 @@ public:
     /* A buffered canvas keeps its pixels in image_, so drawing can happen
      * outside paintEvent(), as on an X drawable; the widget only copies it. */
     QImage image_;
+    QImage shown_;                    /* image_ as last presented, while buffering */
     bool buffered_ = false;
     bool damaged_ = false;
     bool buffering_ = false;          /* drawing waits for present() */
@@ -53,6 +54,10 @@ public:
     /* have the widget copy image_, or part of it, unless buffering */
     void show();
     void show(const QRect&);
+
+    /* what the widget copies: image_, or while buffering, the pixels as last
+     * presented */
+    const QImage& shown() const;
 
     /* size image_ to the canvas at the widget's device pixel ratio */
     void fit_image();

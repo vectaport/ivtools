@@ -52,6 +52,8 @@ void CanvasRep::show(const QRect& r) {
     if (widget_ != nullptr && !buffering_) widget_->update(r);
 }
 
+const QImage& CanvasRep::shown() const { return buffering_ ? shown_ : image_; }
+
 Canvas::Canvas() { rep_ = new CanvasRep; }
 Canvas::~Canvas() { delete rep_; }
 
@@ -288,19 +290,40 @@ void Canvas::repair() {
     if (rep_->window_ != nullptr && rep_->damaged_) rep_->window_->repair();
 }
 
-/* A canvas has one buffer, its image, so what start_buffering() holds back
- * is the widget's copy of it, not the drawing. */
+/* Drawing always goes to image_.  While buffering, the widget copies shown_
+ * instead, so a repaint Qt delivers in between shows nothing unfinished. */
 void Canvas::double_buffer() { rep_->fit_image(); }
-void Canvas::start_buffering() { rep_->buffering_ = true; }
-void Canvas::finish_buffering() { rep_->buffering_ = false; }
+
+void Canvas::start_buffering() {
+    if (rep_->buffering_) return;
+    rep_->shown_ = rep_->image_;
+    rep_->buffering_ = true;
+}
+
+void Canvas::finish_buffering() {
+    rep_->buffering_ = false;
+    rep_->shown_ = QImage();
+}
 
 void Canvas::present() {
+    if (rep_->buffering_) rep_->shown_ = rep_->image_;
     if (rep_->widget_ != nullptr) rep_->widget_->update();
 }
 
 void Canvas::present(PixelCoord l, PixelCoord b, PixelCoord r, PixelCoord t) {
-    if (rep_->widget_ == nullptr || r < l || t < b) return;
-    rep_->widget_->update(l, rep_->pheight_ - t - 1, r - l + 1, t - b + 1);
+    CanvasRep& c = *rep_;
+    if (r < l || t < b) return;
+    QRect area(l, c.pheight_ - t - 1, r - l + 1, t - b + 1);
+    if (c.buffering_) {
+        if (c.shown_.size() != c.image_.size()) {   /* resized since */
+            present();
+            return;
+        }
+        QPainter p(&c.shown_);
+        p.setClipRect(area);
+        p.drawImage(0, 0, c.image_);
+    }
+    if (c.widget_ != nullptr) c.widget_->update(area);
 }
 
 boolean Canvas::start_repair() {
