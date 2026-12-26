@@ -74,11 +74,27 @@ public:
     // to a pixmap on the X server.
 
     RasterRep* rep() const;
+
+    boolean allocated() const;
+    // true once the raster has memory for its pixels.
+    boolean modified() const;
+    void modified(boolean);
+    // whether pixels have changed since the last flush.
+    void poke_pixel(unsigned long x, unsigned long y, unsigned long pixel);
+    // set a pixel to a value from Display::find_pixel or alloc_cells.
 protected:
     Raster(RasterRep*);
+    Raster(unsigned long width, unsigned long height, boolean allocate);
+    // with allocate false, the pixels wait for a call to allocate().
+
+    void allocate();
+    // get memory for the pixels, if there is none yet.
+    void reset(unsigned long width, unsigned long height);
+    // take a new size, dropping any pixels.
 
     boolean init_shared_memory();
 private:
+    void create_image();
     RasterRep* rep_;
 
     /* anachronisms */

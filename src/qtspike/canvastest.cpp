@@ -52,6 +52,14 @@ protected:
     }
 };
 
+/* what OverlayRaster uses of Raster: pixels got later, and a change of size */
+class LateRaster : public Raster {
+public:
+    LateRaster(unsigned long w, unsigned long h) : Raster(w, h, false) { }
+    using Raster::allocate;
+    using Raster::reset;
+};
+
 const int W = 200, H = 100;
 
 QRgb at(Canvas& c, int x, int y) {
@@ -261,6 +269,34 @@ int canvas_test() {
         c.finish_repair();
         Resource::unref(b);
         Resource::unref(r);
+
+        LateRaster* late = new LateRaster(4, 3);
+        Resource::ref(late);
+        check(!late->allocated() && late->pwidth() == 4 && late->height() == 3,
+            "an unallocated raster knows its size");
+        Raster* empty = new Raster(*late);
+        check(!empty->allocated() && empty->pheight() == 3, "and copies as one");
+        empty->flush();
+        Raster* again = new Raster(*empty);
+        again->flush();
+        check(!empty->modified() && !again->modified() && !again->allocated(),
+            "which flushes and copies again with nothing to send");
+        delete again;
+        delete empty;
+        late->allocate();
+        late->poke(1, 2, 1, 0.5, 0, 1);
+        check(late->allocated() && late->modified(), "poking marks a raster modified");
+        late->flush();
+        check(!late->modified(), "and flushing clears that");
+        ColorIntensity pr, pg, pb;
+        float pa;
+        late->poke_pixel(3, 0, 0xff336699ul);
+        late->peek(3, 0, pr, pg, pb, pa);
+        check(pr == 0.2f && pg == 0.4f && pb == 0.6f, "a pixel value reads back as its color");
+        late->reset(2, 5);
+        check(!late->allocated() && !late->modified() && late->pheight() == 5,
+            "a reset raster has a new size and no pixels");
+        Resource::unref(late);
     }
 
     rep.widget_ = nullptr;

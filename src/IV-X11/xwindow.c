@@ -1947,6 +1947,48 @@ void Display::sync() {
     XSync(rep()->display_, 0);
 }
 
+unsigned long Display::find_pixel(
+    ColorIntensity red, ColorIntensity green, ColorIntensity blue
+) const {
+    XColor xc;
+    rep()->default_visual_->find_color(
+	(unsigned short)(red * 0xffff), (unsigned short)(green * 0xffff),
+	(unsigned short)(blue * 0xffff), xc
+    );
+    return xc.pixel;
+}
+
+boolean Display::alloc_cells(int n, unsigned long* pixels) {
+    XDisplay* dpy = rep()->display_;
+    XColormap cmap = DefaultColormap(dpy, rep()->screen_);
+    unsigned long* cells = new unsigned long[n+1];
+    boolean ok = XAllocColorCells(dpy, cmap, True, nil, 0, cells, n+1) != 0;
+    if (ok) {
+	/* one cell more than asked for, to start on an even one */
+	int first = int(cells[0] & 0x1);
+	XFreeColors(dpy, cmap, cells + (first ? 0 : n), 1, 0);
+	for (int i = 0; i < n; i++) {
+	    pixels[i] = cells[first + i];
+	}
+    }
+    delete [] cells;
+    return ok;
+}
+
+void Display::store_cell(
+    unsigned long pixel, unsigned short red, unsigned short green,
+    unsigned short blue
+) {
+    XDisplay* dpy = rep()->display_;
+    XColor xc;
+    xc.pixel = pixel;
+    xc.red = red;
+    xc.green = green;
+    xc.blue = blue;
+    xc.flags = DoRed | DoGreen | DoBlue;
+    XStoreColor(dpy, DefaultColormap(dpy, rep()->screen_), &xc);
+}
+
 void Display::ring_bell(int v) {
     XDisplay* dpy = rep()->display_;
     if (v > 100) {

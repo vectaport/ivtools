@@ -554,7 +554,7 @@ int ReadImageHandler::process(const char* newdat, int len) {
     }
     
     // the raster has changed so cached versions are obsolete
-    rr->GetOverlayRaster()->rep()->modified_ = true;
+    rr->GetOverlayRaster()->modified(true);
     OverlayPainter::Uncache(_itr->raster());
 
 #ifdef RASTER_INCREMENTAL_DISPLAY

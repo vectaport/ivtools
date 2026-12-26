@@ -63,9 +63,81 @@ static int XError(XDisplay*, XErrorEvent*) {
 }
 #endif
 
+static void create_pixmap(RasterRep& r) {
+    DisplayRep* dr = r.display_->rep();
+    XDisplay* dpy = dr->display_;
+    r.pixmap_ = XCreatePixmap(
+	dpy, dr->root_, r.pwidth_, r.pheight_, dr->default_visual_->depth()
+    );
+    r.gc_ = XCreateGC(dpy, r.pixmap_, 0, nil);
+}
+
+static void free_pixels(RasterRep& r) {
+    if (r.image_) {
+        XDisplay* dpy = r.display_->rep()->display_;
+        XFreePixmap(dpy, r.pixmap_);
+        XFreeGC(dpy, r.gc_);
+
+        XDestroyImage(r.image_);
+
+#ifdef XSHM
+        if (r.shared_memory_) {
+            RasterRep::free_shared_memory(*r.display_, r.shminfo_);
+        }
+#endif
+
+    }
+}
+
 Raster::Raster(unsigned long w, unsigned long h) {
+    rep_ = new RasterRep;
+    rep_->image_ = nil;
+    reset(w, h);
+    allocate();
+}
+
+Raster::Raster(unsigned long w, unsigned long h, boolean alloc) {
+    rep_ = new RasterRep;
+    rep_->image_ = nil;
+    reset(w, h);
+    if (alloc) {
+	allocate();
+    }
+}
+
+Raster::Raster(const Raster& raster) {
     RasterRep* r = new RasterRep;
     rep_ = r;
+    raster.flush();
+    RasterRep& rr = *(raster.rep());
+    r->display_ = rr.display_;
+    r->modified_ = raster.allocated();
+    r->width_ = rr.width_;
+    r->height_ = rr.height_;
+    r->left_ = rr.left_;
+    r->bottom_ = rr.bottom_;
+    r->right_ = rr.right_;
+    r->top_ = rr.top_;
+    r->pwidth_ = rr.pwidth_;
+    r->pheight_ = rr.pheight_;
+    r->shared_memory_ = false;
+    r->pixmap_ = nil;
+    r->gc_ = nil;
+    r->image_ = nil;
+
+    if (rr.pixmap_) {
+	create_pixmap(*r);
+	XCopyArea(
+	    r->display_->rep()->display_, rr.pixmap_, r->pixmap_, r->gc_,
+	    0, 0, r->pwidth_, r->pheight_, 0, 0
+	);
+	create_image();
+    }
+}
+
+void Raster::reset(unsigned long w, unsigned long h) {
+    RasterRep* r = rep();
+    free_pixels(*r);
     Display* d = Session::instance()->default_display();
     r->display_ = d;
     r->modified_ = false;
@@ -77,83 +149,51 @@ Raster::Raster(unsigned long w, unsigned long h) {
     r->bottom_ = 0;
     r->right_ = r->width_;
     r->top_ = r->height_;
+    r->pixmap_ = nil;
+    r->gc_ = nil;
+    r->image_ = nil;
     r->shared_memory_ = false;
+}
 
-    DisplayRep* dr = r->display_->rep();
-    XDisplay* dpy = dr->display_;
-    r->pixmap_ = XCreatePixmap(
-	dpy, dr->root_, r->pwidth_, r->pheight_, dr->default_visual_->depth()
-    );
-    r->gc_ = XCreateGC(dpy, r->pixmap_, 0, nil);
+void Raster::allocate() {
+    if (!allocated()) {
+	create_pixmap(*rep());
+	create_image();
+    }
+}
 
+/* read the pixmap into a new image */
+void Raster::create_image() {
 #ifdef XSHM
     init_shared_memory();
 #endif
 
+    RasterRep* r = rep();
     if (!r->shared_memory_) {
         r->image_ = XGetImage(
-    	    dpy, r->pixmap_, 0, 0, r->pwidth_, r->pheight_, AllPlanes, ZPixmap
+	    r->display_->rep()->display_, r->pixmap_, 0, 0,
+	    r->pwidth_, r->pheight_, AllPlanes, ZPixmap
         );
     }
 }
 
-Raster::Raster(const Raster& raster) {
-    RasterRep* r = new RasterRep;
-    rep_ = r;
-    raster.flush();
-    RasterRep& rr = *(raster.rep());
-    r->display_ = rr.display_;
+boolean Raster::allocated() const { return rep()->pixmap_ != nil; }
+boolean Raster::modified() const { return rep()->modified_; }
+void Raster::modified(boolean m) { rep()->modified_ = m; }
+
+void Raster::poke_pixel(unsigned long x, unsigned long y, unsigned long pixel) {
+    RasterRep* r = rep();
+    XPutPixel(
+	r->image_, (unsigned int)x, r->pheight_ - (unsigned int)y - 1, pixel
+    );
     r->modified_ = true;
-    r->width_ = rr.width_;
-    r->height_ = rr.height_;
-    r->left_ = rr.left_;
-    r->bottom_ = rr.bottom_;
-    r->right_ = rr.right_;
-    r->top_ = rr.top_;
-    r->pwidth_ = rr.pwidth_;
-    r->pheight_ = rr.pheight_;
-    r->shared_memory_ = false;
-
-    DisplayRep* dr = r->display_->rep();
-    XDisplay* dpy = dr->display_;
-    r->pixmap_ = XCreatePixmap(
-	dpy, dr->root_, r->pwidth_, r->pheight_, dr->default_visual_->depth()
-    );
-    r->gc_ = XCreateGC(dpy, r->pixmap_, 0, nil);
-    XCopyArea(
-	dpy, rr.pixmap_, r->pixmap_, r->gc_,
-	0, 0, r->pwidth_, r->pheight_, 0, 0
-    );
-
-#ifdef XSHM
-    init_shared_memory();
-#endif
-
-    if (!r->shared_memory_) {
-        r->image_ = XGetImage(
-    	    dpy, r->pixmap_, 0, 0, r->pwidth_, r->pheight_, AllPlanes, ZPixmap
-        );
-    }
 }
 
 Raster::Raster(RasterRep* r) { rep_ = r; }
 
 Raster::~Raster() {
     RasterRep* r = rep();
-    if (r->image_) {
-        XDisplay* dpy = r->display_->rep()->display_;
-        XFreePixmap(dpy, r->pixmap_);
-        XFreeGC(dpy, r->gc_);
-
-        XDestroyImage(r->image_);
-
-#ifdef XSHM
-        if (r->shared_memory_) {
-            RasterRep::free_shared_memory(*r->display_, r->shminfo_);
-        }
-#endif
-
-    }
+    free_pixels(*r);
     delete r;
 }
 

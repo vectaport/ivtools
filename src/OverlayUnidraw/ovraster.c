@@ -54,6 +54,8 @@
 #include <Unidraw/Graphic/rasterrect.h>
 #include <IVGlyph/gdialogs.h>
 
+#include <InterViews/color.h>
+#include <InterViews/display.h>
 #include <InterViews/session.h>
 #include <InterViews/tiff.h>
 #include <InterViews/transformer.h>
@@ -62,9 +64,6 @@
 
 #include <IV-2_6/_enter.h>
 
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xraster.h>
-#include <IV-X11/xcolor.h>
 #include <OS/math.h>
 #include <OS/memory.h>
 
@@ -1138,17 +1137,17 @@ void OverlayRasterRect::damage_rect(IntCoord l, IntCoord b,
 
 /*****************************************************************************/
 
-XColor* OverlayRaster::_gray_map = nil;
+unsigned long* OverlayRaster::_gray_map = nil;
 int OverlayRaster::_unique_grays = 0;
 boolean OverlayRaster::_gray_initialized = false;
-XColor* OverlayRaster::_color_map = nil;
+unsigned long* OverlayRaster::_color_map = nil;
 int OverlayRaster::_unique_colors = 0;
 #ifdef LEAKCHECK
 LeakChecker* OverlayRaster::_leakchecker = nil;
 #endif
 
-OverlayRaster::OverlayRaster(unsigned long width, unsigned long height) : Raster (new RasterRep) {
-    init_rep(width, height);
+OverlayRaster::OverlayRaster(unsigned long width, unsigned long height)
+: Raster(width, height, false) {
     _grayflag = false;
     _init = true;
 #ifdef LEAKCHECK
@@ -1157,9 +1156,8 @@ OverlayRaster::OverlayRaster(unsigned long width, unsigned long height) : Raster
 #endif
 }
 
-OverlayRaster::OverlayRaster(const OverlayRaster& raster) 
-: Raster(new RasterRep) {
-    construct(raster);
+OverlayRaster::OverlayRaster(const OverlayRaster& raster)
+: Raster((const Raster&)raster) {
     _grayflag = false;
     _init = true;
 #ifdef LEAKCHECK
@@ -1169,8 +1167,7 @@ OverlayRaster::OverlayRaster(const OverlayRaster& raster)
 }
 
 OverlayRaster::OverlayRaster(const Raster& raster)
-: Raster(new RasterRep) {
-    construct(raster);
+: Raster(raster) {
     _grayflag = false;
     _init = true;
 #ifdef LEAKCHECK
@@ -1183,20 +1180,10 @@ OverlayRaster::OverlayRaster(const Raster& raster)
 OverlayRaster::OverlayRaster(
   unsigned long width, unsigned long height, unsigned long  bwidth
 ) 
-  : Raster (new RasterRep) 
+  : Raster(width, height, true)
 {
-    init_rep(width, height);
     _grayflag = false;
     _init = true;
-
-    RasterRep* r = rep();
-    DisplayRep* dr = r->display_->rep();
-    XDisplay* dpy = dr->display_;
-
-    r->pixmap_ = XCreatePixmap(
-	dpy, dr->root_, r->pwidth_, r->pheight_, dr->default_visual_->depth()
-    );
-    r->gc_ = XCreateGC(dpy, r->pixmap_, 0, nil);
 
     const Style* s = Session::instance()->style();
 
@@ -1236,102 +1223,33 @@ OverlayRaster::OverlayRaster(
 	}
     }
 
-    // set up GC
-
-    GC gc = XCreateGC(dpy, r->pixmap_, 0, nil); 
-
-    ColorRep* cr = fc->rep(dr->default_visual_);
-    unsigned long fpixel = cr->xcolor_.pixel;
-
-    cr = bc->rep(dr->default_visual_);
-    unsigned long bpixel = cr->xcolor_.pixel;
-
-    XSetForeground(dpy, gc, bpixel);
-    XFillRectangle(dpy, r->pixmap_, gc, 0, 0, r->pwidth_, r->pheight_);
-
-    // draw the border outline here
-
-    bwidth = (bwidth % 2) ? bwidth + 1 : bwidth;
-
-    XSetForeground(dpy, gc, fpixel);
-    XSetLineAttributes(dpy, gc, bwidth, LineSolid, CapButt, JoinMiter);
-    /* extent = bwidth normally, but bwidth==0 (a cosmetic 1px line) still
-       needs to reach the pixmap's actual last column/row, one pixel
-       short of what bwidth==0 alone would subtract. */
-    unsigned long extent = bwidth ? bwidth : 1;
-    XDrawRectangle(
-        dpy, r->pixmap_, gc, bwidth/2, bwidth/2, r->pwidth_ - extent,
-        r->pheight_ - extent
-    );
-
+    ColorIntensity red, green, blue;
+    Display* d = Session::instance()->default_display();
+    fc->intensities(d, red, green, blue);
+    unsigned long fpixel = d->find_pixel(red, green, blue);
+    bc->intensities(d, red, green, blue);
+    unsigned long bpixel = d->find_pixel(red, green, blue);
     Resource::unref(fc);
     Resource::unref(bc);
-    XFreeGC(dpy, gc);
 
-#ifdef XSHM
-    init_shared_memory();
-#endif
-
-    if (!r->shared_memory_) {
-        r->image_ = XGetImage(
-            dpy, r->pixmap_, 0, 0, r->pwidth_, r->pheight_, AllPlanes, ZPixmap
-        );
+    /* an odd border is rounded up, and one of 0 is a pixel wide */
+    unsigned long border = bwidth ? bwidth + bwidth%2 : 1;
+    for (unsigned long y = 0; y < height; y++) {
+	boolean edge = y < border || y + border >= height;
+	for (unsigned long x = 0; x < width; x++) {
+	    poke_pixel(
+		x, y, edge || x < border || x + border >= width ? fpixel : bpixel
+	    );
+	}
     }
+    Raster::flush();
+
 #ifdef LEAKCHECK
     if(!_leakchecker) _leakchecker = new LeakChecker("OverlayRaster");
     _leakchecker->create();
 #endif
 }
 
-
-void OverlayRaster::construct(const Raster& raster) {
-    _grayflag = false;
-    RasterRep* r = rep();
-    raster.flush();
-    RasterRep& rr = *(raster.rep());
-    r->display_ = rr.display_;
-    r->modified_ = true;
-    r->width_ = rr.width_;
-    r->height_ = rr.height_;
-    r->left_ = rr.left_;
-    r->bottom_ = rr.bottom_;
-    r->right_ = rr.right_;
-    r->top_ = rr.top_;
-    r->pwidth_ = rr.pwidth_;
-    r->pheight_ = rr.pheight_;
-    r->shared_memory_ = false;
-
-    if (rr.pixmap_) {
-        DisplayRep* dr = r->display_->rep();
-        XDisplay* dpy = dr->display_;
-        r->pixmap_ = XCreatePixmap(
-	  dpy, dr->root_, r->pwidth_, r->pheight_, dr->default_visual_->depth()
-        );
-        r->gc_ = XCreateGC(dpy, r->pixmap_, 0, nil);
-
-        XCopyArea(
-	    dpy, rr.pixmap_, r->pixmap_, r->gc_,
-	    0, 0, r->pwidth_, r->pheight_, 0, 0
-	);
-
-#ifdef XSHM
-        init_shared_memory();
-#endif
-        if (!r->shared_memory_) {
-            r->image_ = XGetImage(
-                dpy, r->pixmap_, 0, 0, r->pwidth_, r->pheight_, AllPlanes, ZPixmap
-            );
-        }
-    } else {
-	r->pixmap_ = nil;
-	r->gc_ = nil;
-	r->image_ = nil;
-    }
-#ifdef LEAKCHECK
-    if(!_leakchecker) _leakchecker = new LeakChecker("OverlayRaster");
-    _leakchecker->create();
-#endif
-}
 
 OverlayRaster::~OverlayRaster() {
     OverlayPainter::Uncache(this);
@@ -1341,46 +1259,9 @@ OverlayRaster::~OverlayRaster() {
 }
 
 void OverlayRaster::init_rep(unsigned long w, unsigned long h) {
-    RasterRep* r = rep();
-    Display* d = Session::instance()->default_display();
-    r->display_ = d;
-    r->modified_ = false;
-    r->pwidth_ = (unsigned int)w;
-    r->pheight_ = (unsigned int)h;
-    r->width_ = d->to_coord(r->pwidth_);
-    r->height_ = d->to_coord(r->pheight_);
-    r->left_ = 0;
-    r->bottom_ = 0;
-    r->right_ = r->width_;
-    r->top_ = r->height_;
-    r->pixmap_ = nil;
-    r->gc_ = nil;
-    r->image_ = nil;
-    r->shared_memory_ = false;
+    OverlayPainter::Uncache(this);
+    reset(w, h);
 }
-
-void OverlayRaster::init_space() {
-    RasterRep* r = rep();
-    if (r->pixmap_) return;
-    DisplayRep* dr = r->display_->rep();
-    XDisplay* dpy = dr->display_;
-
-    r->pixmap_ = XCreatePixmap(
-	dpy, dr->root_, r->pwidth_, r->pheight_, dr->default_visual_->depth()
-    );
-    r->gc_ = XCreateGC(dpy, r->pixmap_, 0, nil);
-
-#ifdef XSHM
-    init_shared_memory();
-#endif
-
-    if (!r->shared_memory_) {
-        r->image_ = XGetImage(
-            dpy, r->pixmap_, 0, 0, r->pwidth_, r->pheight_, AllPlanes, ZPixmap
-        );
-    }
-}
-
 
 void OverlayRasterRect::SetRaster(OverlayRaster* nr) {
     Unref(_raster);
@@ -1398,8 +1279,7 @@ void OverlayRaster::poke(
     unsigned long x, unsigned long y,
     ColorIntensity red, ColorIntensity green, ColorIntensity blue, float alpha
 ) {
-    RasterRep* r = rep();
-    if (!r->pixmap_) init_space();
+    allocate();
     Raster::poke(x, y, red, green, blue, alpha);
 }
 
@@ -1458,16 +1338,15 @@ void OverlayRaster::graypoke(unsigned long x, unsigned long y, unsigned int i)
 {
     if (!gray_initialized())
 	gray_init();
-    RasterRep* r = rep();
     if (!_gray_map) {
 	float value = float(i)/0xff;
 	poke(x, y, value, value, value, 1.0);
     }
     else {
-	if (!r->pixmap_) init_space();
-	XPutPixel(r->image_, (unsigned int)x, r->pheight_ - (unsigned int)y - 1, _gray_map[i].pixel);
+	allocate();
+	poke_pixel(x, y, _gray_map[i]);
     }
-    r->modified_ = true;
+    modified(true);
 }
 
 void OverlayRaster::graypoke(unsigned long x, unsigned long y, unsigned long l)
@@ -1495,7 +1374,7 @@ long OverlayRaster::gray_lookup(int byte)
     if (!gray_initialized())
 	gray_init();
     if (_gray_map)
-	return _gray_map[byte].pixel;
+	return _gray_map[byte];
     else 
 	return -1;
 }
@@ -1505,27 +1384,23 @@ void OverlayRaster::initialized(boolean init) {
 }
 
 boolean OverlayRaster::initialized() {
-    RasterRep* r = rep();
-    return ((r->pixmap_ != 0) & _init) ? true : false;
+    return allocated() && _init;
 }
 
 void OverlayRaster::initialize() {
     _init = true;
     flush();
-    // ensure that pixmap_ is created
-    init_space();
+    allocate();
 }
 
 void OverlayRaster::flush() const {
-    RasterRep* r = rep();
-    if (r->pixmap_)
+    if (allocated())
       Raster::flush();
 }
 
 void OverlayRaster::flushrect(IntCoord left, IntCoord bottom, 
 			      IntCoord right, IntCoord top) const {
-    RasterRep* r = rep();
-    if (r->pixmap_)
+    if (allocated())
 	Raster::flushrect(left, bottom, right, top);
 }
 
@@ -1541,7 +1416,7 @@ int OverlayRaster::gray_init() {
     if (status)
 	status = gray_init(5);
     if (status) {
-	delete _gray_map;
+	delete [] _gray_map;
 	_gray_map = nil;
     }
     _gray_initialized = true;
@@ -1555,28 +1430,16 @@ int OverlayRaster::gray_init(int nbits)
     /* allocate graymap for 8 bit images */
     const int GRAY_LEVELS = 256;
     if (!_gray_map) 
-	_gray_map = new XColor[GRAY_LEVELS];
+	_gray_map = new unsigned long[GRAY_LEVELS];
     _unique_grays = 2<<(nbits-1);
     
-    /* Allocate a contiguous block within this color map */
-    /* one greater than _unique_grays in length.         */
-    XColormap colormap = 
-	DefaultColormap(Session::instance()->default_display()->rep()->display_,
-			Session::instance()->default_display()->rep()->screen_);
-    unsigned long* indices = new unsigned long[_unique_grays+1];
-    if( XAllocColorCells(Session::instance()->default_display()->rep()->display_, 
-			 colormap, true, 0, 0, indices, _unique_grays+1 ) == 0 ) {
-	delete [] indices;	
+    Display* d = Session::instance()->default_display();
+    unsigned long* pixels = new unsigned long[_unique_grays];
+    if (!d->alloc_cells(_unique_grays, pixels)) {
+	delete [] pixels;
 	return -1;
     }
-    
-    /* Adjust the allocated block of color cells so it */
-    /* starts on an even boundary.                     */
-    int free_cell = (indices[0]&0x1) ? _unique_colors : 0;
-    int status = XFreeColors( Session::instance()->default_display()->rep()->display_, 
-			      colormap, indices+free_cell, 1, 0 );
-    int align = free_cell==0 ? 1 : 0;
-    
+
     /* Set up the colormap, such that contiguous entries in the color */
     /* map are differing in the most-significant bit.                 */
     unsigned long delta = 65536/_unique_grays;
@@ -1601,16 +1464,11 @@ int OverlayRaster::gray_init(int nbits)
         cerr << "off_lo: " << off_lo << "\tlo_color: " << lo_color << "\n";
 #endif
 
-	_gray_map[off_lo].red = _gray_map[off_lo].green = _gray_map[off_lo].blue = 
-	    lo_color;
-	_gray_map[off_lo].pixel = indices[align+i];
-	_gray_map[off_lo].flags = DoRed | DoGreen | DoBlue;
-	for (int k=1; k<repfactor; k++) 
-	    _gray_map[off_lo+k] = _gray_map[off_lo];
-	XStoreColor(Session::instance()->default_display()->rep()->display_,
-		    colormap,_gray_map+off_lo);
+	for (int k=0; k<repfactor; k++)
+	    _gray_map[off_lo+k] = pixels[i];
+	d->store_cell(pixels[i], lo_color, lo_color, lo_color);
 #if 0
-        cerr << "low color: " << (_gray_map+off_lo)->red << "\n";
+        cerr << "low color: " << lo_color << "\n";
 #endif
 	lo_color+=delta;
 	
@@ -1621,22 +1479,17 @@ int OverlayRaster::gray_init(int nbits)
         cerr << "off_hi: " << off_hi << "\thi_color: " << hi_color << "\n";
 #endif
 
-	_gray_map[off_hi].red = _gray_map[off_hi].green = _gray_map[off_hi].blue = 
-	    hi_color;
-	_gray_map[off_hi].pixel = indices[align+i+1];
-	_gray_map[off_hi].flags = DoRed | DoGreen | DoBlue;
-	for (int k=1; k<repfactor; k++) 
-	    _gray_map[off_hi+k] = _gray_map[off_hi];
-	XStoreColor(Session::instance()->default_display()->rep()->display_,
-		    colormap,_gray_map+off_hi);
+	for (int k=0; k<repfactor; k++)
+	    _gray_map[off_hi+k] = pixels[i+1];
+	d->store_cell(pixels[i+1], hi_color, hi_color, hi_color);
 #if 0
-        cerr << "\thi color: " << (_gray_map+off_hi)->red << "\n";
+        cerr << "\thi color: " << hi_color << "\n";
 #endif
 	hi_color+=delta;
 	
     }
 
-    delete [] indices;
+    delete [] pixels;
     _gray_initialized = true;
     return 0;
 }
@@ -1649,28 +1502,15 @@ int OverlayRaster::color_init(int nlevels)
 
     /* allocate colormap for 8 bit images */
     _unique_colors = nlevels*nlevels*nlevels;
-    _color_map = new XColor[_unique_colors];
+    _color_map = new unsigned long[_unique_colors];
     
-    /* Allocate a contiguous block within this color map */
-    /* one greater than _unique_colors in length.         */
-    XColormap colormap = 
-	DefaultColormap(Session::instance()->default_display()->rep()->display_,
-			Session::instance()->default_display()->rep()->screen_);
-    unsigned long* indices = new unsigned long[_unique_colors+1];
-    if( XAllocColorCells(Session::instance()->default_display()->rep()->display_, 
-			 colormap, true, 0, 0, indices, _unique_colors+1 ) == 0 ) {
-	delete [] indices;	
+    Display* d = Session::instance()->default_display();
+    unsigned long* pixels = new unsigned long[_unique_colors];
+    if (!d->alloc_cells(_unique_colors, pixels)) {
+	delete [] pixels;
 	return -1;
     }
-    
-    /* Adjust the allocated block of color cells so it */
-    /* starts on an even boundary.                     */
-    int index0 = indices[0];
-    int free_cell = (indices[0]&0x1) ? _unique_colors : 0;
-    int status = XFreeColors( Session::instance()->default_display()->rep()->display_, 
-			      colormap, indices+free_cell, 1, 0 );
-    int align = free_cell==0 ? 1 : 0;
-    
+
     /* Set up the colormap, such that contiguous entries in the color */
     /* map are differing as much as possible                          */
     unsigned long delta = 65536/(nlevels-1);
@@ -1684,14 +1524,9 @@ int OverlayRaster::color_init(int nlevels)
     for(int i=0; i<_unique_colors; i+=2 ) {
 	
 	/* Lower half of the color scale */
-	_color_map[i].red = red_lo;
-	_color_map[i].green = grn_lo;
-	_color_map[i].blue = blu_lo;
 	int offset = _unique_colors%2 ? _unique_colors-1 : _unique_colors-2;
-	_color_map[i].pixel = indices[offset - (i-align)];
-	_color_map[i].flags = DoRed | DoGreen | DoBlue;
-	XStoreColor(Session::instance()->default_display()->rep()->display_,
-		    colormap,_color_map+i);
+	_color_map[i] = pixels[offset - i];
+	d->store_cell(_color_map[i], red_lo, grn_lo, blu_lo);
 
 	if ((blu_lo += delta) > 65536) {
 	    blu_lo = 0;
@@ -1708,14 +1543,9 @@ int OverlayRaster::color_init(int nlevels)
 	if (j==_unique_colors) break;
 	
 	/* Upper half of the color scale */
-	_color_map[j].red = red_hi;
-	_color_map[j].green = grn_hi;
-	_color_map[j].blue = blu_hi;
-	_color_map[j].pixel = indices[j-align];
-	_color_map[j].flags = DoRed | DoGreen | DoBlue;
-	XStoreColor(Session::instance()->default_display()->rep()->display_,
-		    colormap,_color_map+j);
-	
+	_color_map[j] = pixels[j];
+	d->store_cell(_color_map[j], red_hi, grn_hi, blu_hi);
+
 	if ((blu_hi += delta) > 65536) {
 	    blu_hi = 0;
 	    if ((grn_hi += delta) > 65536) {
@@ -1729,7 +1559,7 @@ int OverlayRaster::color_init(int nlevels)
 
     }
     
-    delete [] indices;
+    delete [] pixels;
     return 0;
 }
 
@@ -1787,7 +1617,6 @@ OverlayRaster* OverlayRaster::addgrayramp(
 void OverlayRaster::scale(
     ColorIntensity mingray, ColorIntensity maxgray
 ) {
-    RasterRep* rp = rep();
     float fmin = mingray * 0xff;
     float fmax = maxgray * 0xff;
     int min = Math::round(fmin);
@@ -1795,8 +1624,8 @@ void OverlayRaster::scale(
 
     float ratio = ((fmax - fmin) == 0) ? 0. : (0xff / (max - min));
 
-    unsigned int width = rp->pwidth_;
-    unsigned int height = rp->pheight_;
+    unsigned int width = pwidth();
+    unsigned int height = pheight();
     unsigned int byte;
     int w,h;
 
@@ -1823,9 +1652,8 @@ OverlayRaster* OverlayRaster::pseudocolor(
     unsigned int byte;
     float gray;
 
-    RasterRep* rp = rep();
-    unsigned int width = rp->pwidth_;
-    unsigned int height = rp->pheight_;
+    unsigned int width = pwidth();
+    unsigned int height = pheight();
     int w,h;
 
     for (w = 0; w < width; w++) {
@@ -1871,9 +1699,8 @@ void OverlayRaster::logscale
   min = Math::round(mingray * 0xff);
   max = Math::round(maxgray * 0xff);
 
-  RasterRep* rp = rep();
-  unsigned int width = rp->pwidth_;
-  unsigned int height = rp->pheight_;
+  unsigned int width = pwidth();
+  unsigned int height = pheight();
   int w,h;
   unsigned int byte;
   int nvals = max-min+1;

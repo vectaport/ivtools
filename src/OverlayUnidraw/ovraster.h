@@ -39,12 +39,9 @@
 #include <OverlayUnidraw/scriptview.h>
 #include <Unidraw/Graphic/rasterrect.h>
 #include <InterViews/raster.h>
-#include <IV-X11/Xlib.h>
-#include <IV-X11/xraster.h>
 #include <OS/list.h>
 #include <OS/string.h>
 #include <assert.h>
-#undef None
 
 class OvImportCmd;
 class OverlayRaster;
@@ -325,7 +322,7 @@ public:
     virtual void initialized(boolean);
     // set initialized flag.
     virtual void initialize();
-    // creates pixmap_ with correct data
+    // allocate the pixels and flush them.
 
     virtual void poke(
 	unsigned long x, unsigned long y,
@@ -372,11 +369,10 @@ public:
     // clear the highlighted pixels.  Implemented only in GrayRaster.
 
     virtual void flush() const;
-    // flush internal XImage data structure to a pixmap on the X server.
+    // make changed pixels ready to draw.
 
     virtual void flushrect(IntCoord l, IntCoord b, IntCoord s, IntCoord t) const;
-    // flush rectangular region of internal XImage data structure 
-    // to a pixmap on the X server.
+    // make changed pixels in a rectangle ready to draw.
 
     virtual int status() const;
     virtual OverlayRaster* copy() const;
@@ -455,9 +451,8 @@ public:
     // lookup the original gray-level value associated with a colormap entry.
 
 protected:
-    void construct(const Raster&);
     void init_rep(unsigned long width, unsigned long height);
-    virtual void init_space();
+    // take a new size, dropping any pixels.
 
     virtual OverlayRaster* pseudocolor(
         ColorIntensity mingray, ColorIntensity maxgray
@@ -478,10 +473,10 @@ protected:
     RampAlignment ramppos(IntCoord x, IntCoord y);
 
 protected:
-    static XColor* _gray_map;
+    static unsigned long* _gray_map;
     static int _unique_grays;
     static boolean _gray_initialized;
-    static XColor* _color_map;
+    static unsigned long* _color_map;
     static int _unique_colors;
     boolean _grayflag;
     boolean _init;

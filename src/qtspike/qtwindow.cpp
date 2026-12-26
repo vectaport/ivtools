@@ -40,6 +40,7 @@
 #include "qtcanvasrep.h"
 #include "qtcursorrep.h"
 #include "qtdispatcher.h"
+#include "qtrasterrep.h"
 #include "qtresources.h"
 #include "qtwindowrep.h"
 
@@ -184,6 +185,16 @@ void Display::ungrab(Handler* h, boolean) {
 }
 Handler* Display::grabber() const { Event e; return e.grabber(); }
 boolean Display::is_grabbing(Handler* h) const { Event e; return e.is_grabbing(h); }
+
+/* there is no colormap to write */
+unsigned long Display::find_pixel(
+    ColorIntensity red, ColorIntensity green, ColorIntensity blue
+) const {
+    return raster_pixel(red, green, blue);
+}
+
+boolean Display::alloc_cells(int, unsigned long*) { return false; }
+void Display::store_cell(unsigned long, unsigned short, unsigned short, unsigned short) { }
 
 void Display::ring_bell(int) { QApplication::beep(); }
 void Display::set_key_click(int) { }

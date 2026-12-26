@@ -28,8 +28,6 @@
 #include <OverlayUnidraw/ovraster.h>
 
 #include <InterViews/display.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/Xlib.h>
 
 #include <stream.h>
 
@@ -166,25 +164,18 @@ unsigned long OvPortableFileImage::Peek(IntCoord x, IntCoord y) {
     if (move < 0) {
         assert(0);
         cerr << "illegal peek pos returning black\n";
-        return XBlackPixel(
-            _display->rep()->display_, _display->rep()->screen_
-        );
+        return _display->find_pixel(0, 0, 0);
     } else {
 #endif
         seek_fwd_rel(move);
 
         if (_ppm) {
-            u_short red = (u_short)((float(getc(_file))/0xff)*0xffff);
-            u_short green = (u_short)((float(getc(_file))/0xff)*0xffff);
-            u_short blue = (u_short)((float(getc(_file))/0xff)*0xffff);
+            float red = float(getc(_file))/0xff;
+            float green = float(getc(_file))/0xff;
+            float blue = float(getc(_file))/0xff;
             _pos += 3;
 
-            XColor xc;
-            _display->rep()->default_visual_->find_color(
-                red, green, blue, xc
-            );
-
-            return xc.pixel;
+            return _display->find_pixel(red, green, blue);
 
         } else { // pgm
 
@@ -218,25 +209,18 @@ unsigned long OvTiledFileImage::Peek(IntCoord x, IntCoord y) {
     if (move < 0) {
         assert(0);
         cerr << "illegal peek pos returning black\n";
-        return XBlackPixel(
-            _display->rep()->display_, _display->rep()->screen_
-        );
+        return _display->find_pixel(0, 0, 0);
     } else {
 #endif
         seek_fwd_rel(move);
 
         if (_ppm) {
-            u_short red = (u_short)((float(getc(_file))/0xff)*0xffff);
-            u_short green = (u_short)((float(getc(_file))/0xff)*0xffff);
-            u_short blue = (u_short)((float(getc(_file))/0xff)*0xffff);
+            float red = float(getc(_file))/0xff;
+            float green = float(getc(_file))/0xff;
+            float blue = float(getc(_file))/0xff;
             _pos += 3;
 
-            XColor xc;
-            _display->rep()->default_visual_->find_color(
-                red, green, blue, xc
-            );
-
-            return xc.pixel;
+            return _display->find_pixel(red, green, blue);
 
         } else { // pgm
 
@@ -248,24 +232,3 @@ unsigned long OvTiledFileImage::Peek(IntCoord x, IntCoord y) {
     }
 #endif
 }
-
-// -------------------------------------------------------------------------
-
-OvMemoryImage::OvMemoryImage(XImage* i) : _image(i) {
-}
-
-OvMemoryImage::~OvMemoryImage() {
-}
-
-int OvMemoryImage::Width() const {
-    return _image->width;
-}
-
-int OvMemoryImage::Height() const {
-    return _image->height;
-}
-
-unsigned long OvMemoryImage::Peek(IntCoord x, IntCoord y) {
-    return XGetPixel(_image, x, y);
-}
-
