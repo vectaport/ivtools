@@ -374,6 +374,7 @@ with an X11 and a Qt implementation:
 | `Event::base_keysym()` | the keysym without Shift applied | `Unidraw/editor.c` |
 | `Window::pposition()` | the window's last known position in screen pixels | `ovunidraw.c`, `ovviewer.c` |
 | `Window::dump()` | an image of the window written to a file: `xwd` format on X, PNG on Qt | `ovcmds.c` |
+| `SelectionManager::request_text()`, `requested_text()` | the selection as text, asked for and then collected | `InterViews/field.c` |
 | `Font::print_name()` | the font's print name, beside the existing `size()` | `ComUnidraw/grfunc.c` |
 
 `Window::receive()` finds the `SelectionManager` an X selection event names,
@@ -433,8 +434,8 @@ The rest maps directly:
   too, its own clip narrowing the damage.
 
 Rubberbands draw through the 2.6 `Painter`, which does XOR on the image
-with `QPainter`'s raster operations. Unidraw's own rubberbands haven't run
-on it yet; damage plus repaint, or an overlay, are the alternatives.
+with `QPainter`'s raster operations. Unidraw's own rubberbands work this way
+in idraw.
 
 **What of `CanvasRep` is X-specific.** The Qt rep needed only the
 widget, the active painter, the pixel size and points per pixel, a
@@ -450,12 +451,12 @@ transformer stack, the current path, and a clip stack. Everything else in
 - the text and path render buffers.
 
 **A. The raster interface should hand over an image, not pixels to
-push.** Nothing here was built, but the Qt side's shape is clear enough to
-design against:
+push.** The Qt `Raster` and `Bitmap` exist, and the 2.6 `Painter` and
+`Canvas` draw them. OverlayUnidraw's side is still to be designed:
 
-- **The pixel store is a `QImage`** in `Format_ARGB32_Premultiplied` or
-  `Format_RGB32`, owned by the raster. Pixel access is direct memory,
-  with no `XGetImage` round trip to cache against.
+- **The pixel store is a `QImage`** in `Format_RGB32`, owned by the raster.
+  Pixel access is direct memory, with no `XGetImage` round trip to cache
+  against.
 - **`QPainter::drawImage()` replaces `ovpainter.c`'s per-pixel loops.**
   With a transform and a clip path, it does the scaled and rotated drawing
   those loops do, and its polygon clipping replaces
@@ -475,15 +476,14 @@ So A's interface wants three things from each backend:
 
 - `src/ivxt` embeds InterViews in Xt/Motif. It is X11-only by definition
   and stays out of a Qt build.
-- `InterViews/field.c`, `menu.c` and `printer.c` include X11 headers; as
-  Stanford code they are handled by the backends, not reshaped.
 
 ### Order of work
 
 1. C, D and E: done.
 2. B, the public `Canvas` additions: done.
 3. A: pattern fills are done; what is left is the raster interface, where most of the effort and risk sits.
-4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
+4. idraw, which links nothing above UniIdraw and so doesn't wait for A: runs on Qt.
+5. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
    for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.
 
 ### iOS, if it becomes a target

@@ -24,16 +24,19 @@
 
 #include "wtable.h"
 #include <InterViews/display.h>
+#include <InterViews/event.h>
 #include <InterViews/patch.h>
 #include <InterViews/window.h>
 #include <IV-X11/Xlib.h>
 #include <IV-X11/xdisplay.h>
+#include <IV-X11/xevent.h>
 #include <IV-X11/xselection.h>
 #include <IV-X11/xwindow.h>
 #include <OS/math.h>
 #include <OS/string.h>
 #include <OS/table.h>
 #include <X11/Xatom.h>
+#include <stdio.h>
 
 /*
  * SelectionManager -- inter client communications mechanism
@@ -157,3 +160,34 @@ SelectionManager* SelectionManagerRep::find(Display* d, Atom a) {
 SelectionHandler::SelectionHandler(){}
 
 SelectionHandler::~SelectionHandler(){}
+
+/* text requests on SelectionManager, answered through a window property */
+
+void SelectionManager::request_text(Window* w, const Event& e) {
+    SelectionManagerRep& s = *rep();
+    Atom selection = XInternAtom(s.xdisplay_, s.name_->string(), false);
+    Atom property = XInternAtom(s.xdisplay_, "PASTESTRING", false);
+    XConvertSelection(
+	s.xdisplay_, selection, XA_STRING, property,
+	w->rep()->xwindow_, e.rep()->xevent_.xbutton.time
+    );
+}
+
+boolean SelectionManager::requested_text(Window* w, CopyString& text) {
+    SelectionManagerRep& s = *rep();
+    Atom property = XInternAtom(s.xdisplay_, "PASTESTRING", false);
+    Atom type;
+    int format;
+    unsigned long length, remaining;
+    unsigned char* data = nil;
+    int status = XGetWindowProperty(
+	s.xdisplay_, w->rep()->xwindow_, property, 0L, BUFSIZ, false,
+	XA_STRING, &type, &format, &length, &remaining, &data
+    );
+    if (status != Success || data == nil) {
+	return false;
+    }
+    text = (const char*)data;
+    XFree(data);
+    return true;
+}

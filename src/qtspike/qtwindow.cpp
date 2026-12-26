@@ -14,6 +14,7 @@
 #include <InterViews/glyph.h>
 #include <InterViews/handler.h>
 #include <InterViews/hit.h>
+#include <InterViews/selection.h>
 #include <InterViews/session.h>
 #include <InterViews/style.h>
 #include <InterViews/window.h>
@@ -28,6 +29,7 @@
 #include <QPainter>
 #include <QScreen>
 #include <QTimer>
+#include <QWindow>
 #include <algorithm>
 #include <string>
 #include <fcntl.h>
@@ -95,6 +97,7 @@ void Display::close() {
 
 Display::~Display() {
     close();
+    for (SelectionManager* s : rep_->selections_) Resource::unref(s);
     Resource::unref(rep_->style_);
     delete rep_;
 }
@@ -175,23 +178,28 @@ void Display::move_pointer(Coord x, Coord y) {
     QCursor::setPos(to_pixels(x), pheight() - to_pixels(y));
 }
 
-SelectionManager* Display::primary_selection() { return nil; }
-SelectionManager* Display::secondary_selection() { return nil; }
-SelectionManager* Display::clipboard_selection() { return nil; }
-SelectionManager* Display::find_selection(const char*) { return nil; }
-SelectionManager* Display::find_selection(const String&) { return nil; }
 
 /* WindowWidget */
 
 WindowWidget::WindowWidget(Window* w, QWidget* parent)
-    : QWidget(parent), window_(w), last_px_(0), last_py_(0)
+    : QWidget(parent), window_(w)
 {
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent);
 }
 
-WindowWidget::~WindowWidget() { }
+WindowWidget::~WindowWidget() { detach(); }
+
+WindowWidget* WindowWidget::inside_ = nullptr;
+WindowWidget* WindowWidget::pressed_ = nullptr;
+QPoint WindowWidget::last_;
+
+void WindowWidget::detach() {
+    window_ = nullptr;
+    if (inside_ == this) inside_ = nullptr;
+    if (pressed_ == this) pressed_ = nullptr;
+}
 
 Handler* WindowWidget::target(const Event& e) {
     return window_ != nullptr ? window_->target(e) : nil;
@@ -211,23 +219,138 @@ void WindowWidget::post(EventRep::Kind k) {
     w.display_->rep()->post(e);
 }
 
-/* The handler may delete this widget, so nothing after post() touches it. */
+/* queue e as this window's, located in it */
+void WindowWidget::deliver(const Event& e) {
+    Event copy(e);
+    EventRep& r = *copy.rep();
+    QPoint p = mapFromGlobal(QPoint(r.root_px_, r.root_py_));
+    r.px_ = p.x();
+    r.py_ = p.y();
+    r.pheight_ = height();
+    r.has_location_ = true;
+    r.target_ = this;
+    r.window_ = window_;
+    r.display_ = window_->rep()->display_;
+    r.display_->rep()->post(copy);
+}
+
+WindowWidget* WindowWidget::outer() const {
+    WindowWidget* w = dynamic_cast<WindowWidget*>(parentWidget());
+    return w != nullptr && w->window_ != nullptr ? w : nullptr;
+}
+
+/* this window or the nearest one around it that selects events of kind k */
+WindowWidget* WindowWidget::selecting(EventRep::Kind k) {
+    unsigned long m = 0;
+    switch (k) {
+    case EventRep::motion: m = qt_PointerMotionMask; break;
+    case EventRep::down: m = qt_ButtonPressMask; break;
+    case EventRep::up: m = qt_ButtonReleaseMask; break;
+    case EventRep::key: m = qt_KeyPressMask; break;
+    case EventRep::key_release: m = qt_KeyReleaseMask; break;
+    default: break;
+    }
+    WindowWidget* w = this;
+    while (w != nullptr && (w->window_->rep()->event_mask_ & m) == 0) w = w->outer();
+    return w;
+}
+
+WindowWidget* WindowWidget::at(const QPoint& global) {
+    WindowWidget* w = dynamic_cast<WindowWidget*>(QApplication::widgetAt(global));
+    return w != nullptr && w->window_ != nullptr ? w : nullptr;
+}
+
+/* Move the pointer from its window to another: a leave for each one it is no
+ * longer in, innermost first, then an enter for each it is newly in. */
+void WindowWidget::cross(WindowWidget* to, const Event& e) {
+    WindowWidget* from = inside_;
+    if (from == to) return;
+    inside_ = to;
+    std::vector<WindowWidget*> into;
+    for (WindowWidget* w = to; w != nullptr; w = w->outer()) into.insert(into.begin(), w);
+    Event c(e);
+    c.rep()->button_ = 0;
+    c.rep()->kind_ = EventRep::leave;
+    for (WindowWidget* w = from; w != nullptr; w = w->outer()) {
+        auto shared = std::find(into.begin(), into.end(), w);
+        if (shared != into.end()) {
+            into.erase(into.begin(), shared + 1);
+            break;
+        }
+        if (w->window_->rep()->event_mask_ & qt_LeaveWindowMask) w->deliver(c);
+    }
+    c.rep()->kind_ = EventRep::enter;
+    for (WindowWidget* w : into) {
+        if (w->window_->rep()->event_mask_ & qt_EnterWindowMask) w->deliver(c);
+    }
+}
+
+/* a motion, press or release Qt gave this widget */
+void WindowWidget::pointer(const Event& e) {
+    const EventRep& r = *e.rep();
+    last_ = QPoint(r.root_px_, r.root_py_);
+    bool held = pressed_ != nullptr || QWidget::mouseGrabber() != nullptr;
+    WindowWidget* in = held ? at(last_) : this;
+    cross(in, e);
+    WindowWidget* w = in != nullptr ? in->selecting(r.kind_) : nullptr;
+    if (w == nullptr && held) {
+        w = pressed_ != nullptr ? pressed_ : this;
+        if (w->selecting(r.kind_) != w) w = nullptr;
+    }
+    if (r.kind_ == EventRep::down && pressed_ == nullptr) pressed_ = w;
+    if (r.kind_ == EventRep::up && QGuiApplication::mouseButtons() == Qt::NoButton) pressed_ = nullptr;
+    if (w != nullptr) w->deliver(e);
+}
+
+/* Keys go to the pointer's window within this top-level one, or to the
+ * top-level window when the pointer is elsewhere. */
+void WindowWidget::key(const Event& e) {
+    WindowWidget* top = this;
+    while (top->outer() != nullptr) top = top->outer();
+    QWidget* child = top->childAt(top->mapFromGlobal(last_));
+    WindowWidget* w = dynamic_cast<WindowWidget*>(child);
+    if (w == nullptr || w->window_ == nullptr) w = top;
+    w = w->selecting(e.rep()->kind_);
+    if (w == nullptr) return;
+    Event copy(e);
+    copy.rep()->root_px_ = last_.x();
+    copy.rep()->root_py_ = last_.y();
+    w->deliver(copy);
+}
+
 bool WindowWidget::event(QEvent* qe) {
     if (window_ == nullptr) return QWidget::event(qe);
     if (qe->type() == QEvent::Show) {
+        post(EventRep::configure);
         post(EventRep::expose);
         return QWidget::event(qe);
     }
     Event e;
-    if (!qt_event_from(e, qe, this, last_px_, last_py_)) return QWidget::event(qe);
+    if (!qt_event_from(e, qe, this, 0, 0)) return QWidget::event(qe);
     EventRep& r = *e.rep();
-    if (r.has_location_ && r.kind_ != EventRep::key && r.kind_ != EventRep::key_release) {
-        last_px_ = r.px_;
-        last_py_ = r.py_;
+    switch (r.kind_) {
+    case EventRep::key:
+    case EventRep::key_release:
+        key(e);
+        break;
+    case EventRep::enter:
+        last_ = QPoint(r.root_px_, r.root_py_);
+        if (pressed_ == nullptr) cross(this, e);
+        break;
+    case EventRep::leave:
+        r.root_px_ = last_.x();
+        r.root_py_ = last_.y();
+        for (WindowWidget* w = inside_; pressed_ == nullptr && w != nullptr; w = w->outer()) {
+            if (w == this) {
+                cross(outer(), e);
+                break;
+            }
+        }
+        break;
+    default:
+        pointer(e);
+        break;
     }
-    r.window_ = window_;
-    r.display_ = window_->rep()->display_;
-    r.display_->rep()->post(e);
     return true;
 }
 
@@ -301,12 +424,17 @@ void WindowRep::unbind() {
     c.on_damage_ = nullptr;
     std::vector<Window*>& list = display_->rep()->damaged_;
     list.erase(std::remove(list.begin(), list.end(), window_), list.end());
+    c.damaged_ = false;
+    QWidget* t = top();
     widget_->detach();
-    top()->hide();
-    top()->deleteLater();
     widget_ = nullptr;
     host_ = nullptr;
     mapped_ = false;
+    sized_ = false;
+    /* unbound by now, so that subwindows inside the glyph unbind too */
+    if (toplevel_ == window_) glyph_->undraw();
+    t->hide();
+    t->deleteLater();
 }
 
 /* as X's WindowRep::resize: the glyph at the requisition's alignment */
@@ -345,8 +473,11 @@ Window::Window(WindowRep* r) {
 Window::~Window() {
     WindowRep& w = *rep_;
     w.unbind();
-    Resource::unref(w.glyph_);
-    Resource::unref(w.style_);
+    Resource::unref_deferred(w.glyph_);
+    Resource::unref_deferred(w.style_);
+    Resource::unref_deferred(w.focus_in_);
+    Resource::unref_deferred(w.focus_out_);
+    Resource::unref_deferred(w.wm_delete_);
     delete w.canvas_;
     delete rep_;
 }
@@ -368,7 +499,7 @@ void Window::cursor(Cursor* c) {
     WindowRep& w = *rep_;
     w.cursor_ = c;
     if (w.widget_ != nullptr) {
-        if (c != nil) w.widget_->setCursor(c->rep()->shape_);
+        if (c != nil) w.widget_->setCursor(c->rep()->cursor());
         else w.widget_->unsetCursor();
     }
 }
@@ -425,8 +556,15 @@ void Window::map() {
 
 void Window::unmap() {
     WindowRep& w = *rep_;
-    if (w.widget_ != nullptr) w.top()->hide();
+    if (w.widget_ == nullptr || !w.mapped_) return;
+    w.glyph_->undraw();
+    w.top()->hide();
+    qt_event_forget(this, w.widget_);
+    std::vector<Window*>& list = w.display_->rep()->damaged_;
+    list.erase(std::remove(list.begin(), list.end(), this), list.end());
+    w.canvas_->rep()->damaged_ = false;
     w.mapped_ = false;
+    w.sized_ = false;                 /* undrawn, so allocate again when mapped */
 }
 
 boolean Window::is_mapped() const { return rep_->mapped_; }
@@ -731,7 +869,14 @@ void ManagedWindow::set_props() {
     } else {
         title = QString::fromUtf8(Session::instance()->name());
     }
-    if (w.widget_ != nullptr) w.top()->setWindowTitle(title);
+    if (w.widget_ == nullptr) return;
+    QWidget* t = w.top();
+    t->setWindowTitle(title);
+    Window* over = rep_->transient_for_;
+    if (over != nil && over != this && over->bound()) {
+        t->winId();                   /* makes the QWindow */
+        t->windowHandle()->setTransientParent(over->rep()->top()->window()->windowHandle());
+    }
 }
 
 ApplicationWindow::ApplicationWindow(Glyph* g) : ManagedWindow(g) { _otherdisplay = nil; }
@@ -781,7 +926,9 @@ void TransientWindow::set_attributes() { Window::rep()->flags_ = Qt::Dialog; }
 
 PopupWindow::PopupWindow(Glyph* g) : Window(g) { }
 PopupWindow::~PopupWindow() { }
-void PopupWindow::set_attributes() { Window::rep()->flags_ = Qt::Popup; }
+/* ToolTip is Qt's override-redirect window.  Its Popup type would take the
+ * pointer, and close itself on a press elsewhere. */
+void PopupWindow::set_attributes() { Window::rep()->flags_ = Qt::ToolTip; }
 
 IconWindow::IconWindow(Glyph* g) : ManagedWindow(g) { }
 IconWindow::~IconWindow() { }

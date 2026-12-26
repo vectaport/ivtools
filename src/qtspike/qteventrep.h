@@ -27,11 +27,19 @@ enum {
     qt_Button1Mask = 1 << 8, qt_Button2Mask = 1 << 9, qt_Button3Mask = 1 << 10
 };
 
+/* X's event mask bits, which a Sensor's masks are built from */
+enum {
+    qt_KeyPressMask = 1 << 0, qt_KeyReleaseMask = 1 << 1,
+    qt_ButtonPressMask = 1 << 2, qt_ButtonReleaseMask = 1 << 3,
+    qt_EnterWindowMask = 1 << 4, qt_LeaveWindowMask = 1 << 5,
+    qt_PointerMotionMask = 1 << 6
+};
+
 class EventRep {
 public:
     enum Kind {
         none, motion, down, up, key, key_release, enter, leave,
-        expose, configure, wm_delete    /* window events, for Window::receive */
+        selection, expose, configure, wm_delete    /* window events, for Window::receive */
     };
 
     Kind kind_;

@@ -17,11 +17,18 @@ class Cursor;
 class Display;
 class Glyph;
 class Handler;
+class SelectionManager;
 class Style;
 class Window;
 
 /* The widget behind a bound Window.  Input, resizes, exposure and the close
- * box all become Events queued on the Display, as an X server's would. */
+ * box all become Events queued on the Display, as an X server's would.
+ *
+ * Input is routed by X's rules rather than Qt's, since 2.6 controls and menus
+ * are written to them.  An event goes to the deepest window under the pointer
+ * that selects it, looking outward from the one the pointer is in.  While a
+ * button is down, windows other than the pressed one still get motion and
+ * crossings, and the pressed one gets what lands on none of ours. */
 class WindowWidget : public QWidget, public QtEventTarget {
 public:
     WindowWidget(Window*, QWidget* parent);
@@ -31,7 +38,10 @@ public:
     virtual QWidget* widget() { return this; }
 
     Window* window() const { return window_; }
-    void detach() { window_ = nullptr; }
+    void detach();
+
+    /* tell the window that text it asked a selection for has arrived */
+    void notify_selection() { post(EventRep::selection); }
 protected:
     virtual bool event(QEvent*);
     virtual void paintEvent(QPaintEvent*);
@@ -39,9 +49,19 @@ protected:
     virtual void closeEvent(QCloseEvent*);
 private:
     void post(EventRep::Kind);
+    void deliver(const Event&);
+    WindowWidget* outer() const;
+    WindowWidget* selecting(EventRep::Kind);
+    static WindowWidget* at(const QPoint& global);
+    static void cross(WindowWidget* to, const Event&);
+    void pointer(const Event&);
+    void key(const Event&);
 
     Window* window_;
-    int last_px_, last_py_;
+
+    static WindowWidget* inside_;     /* the pointer's window */
+    static WindowWidget* pressed_;    /* the one a held button went down in */
+    static QPoint last_;              /* the pointer, in global pixels */
 };
 
 class WindowRep {
@@ -67,6 +87,7 @@ public:
     WindowWidget* widget_ = nullptr;
     QWidget* host_ = nullptr;         /* holds widget_ inside the safe area */
     Qt::WindowFlags flags_ = Qt::Window;
+    unsigned long event_mask_ = ~0UL; /* the events it selects, in X's bits */
 
     /* the widget the window system sees: host_ if any, else widget_ */
     QWidget* top() const;
@@ -89,6 +110,7 @@ class DisplayRep {
 public:
     Style* style_ = nullptr;
     std::vector<Window*> damaged_;
+    std::vector<SelectionManager*> selections_;
     int pipe_[2] = { -1, -1 };
     int pending_bytes_ = 0;
 

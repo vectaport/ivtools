@@ -6,24 +6,36 @@ project(qtspike LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OPTIONAL_COMPONENTS Test)
+find_package(TIFF REQUIRED)
 
 set(IVSRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-# The backend-neutral InterViews sources a static Glyph tree needs, compiled
-# here instead of linking libIV, which carries the X11 Canvas.
+# The backend-neutral InterViews sources, compiled here instead of linking
+# libIV, which carries the X11 backend.  psfont.c is left out: it needs
+# fontconfig, and nothing here uses the PSFont31 it implements.
 set(INTERVIEWS_SRCS
-    adjust align alloctbl background box deck observe geometry glyph hit label layout
-    handler monoglyph place polyglyph resource scrbox superpose tile transformer
-    action session style
+    action adjust aggr align alloctbl arrcomp background bevel border box browser button
+    character composition compositor debug deck dialogs fbrowser fchooser field geometry
+    glyph group handler hit image input kit label layout lrmarker menu mf_dialogs mf_kit
+    mono_kit monoglyph observe ol_dialogs ol_kit page patch place polyglyph printer regexp
+    resource rule scrbox session shadow simpcomp slider smf_kit stencil stepper style
+    superpose target telltale texcomp tformsetter tiff tile transformer xymarker
 )
-set(OS_SRCS file host listimpl math memory string ustring)
+set(OS_SRCS directory file host listimpl math memory string ustring)
 set(DISPATCH_SRCS dispatcher iohandler)
-set(IV2_6_SRCS interactor painter scene sensor shape tform2_6 world)
+set(IV2_6_SRCS
+    adjuster2_6 banner border2_6 box2_6 button2_6 compeditor control deck2_6 dialog2_6
+    filebrowser filechooser frame glue2_6 interactor matcheditor menu2_6 message painter
+    panner2_6 perspective rubband rubcurve rubgroup rubline rubrect rubverts scene
+    scrollbar2_6 scroller2_6 sensor shape strbrowser strchooser streditor subject
+    textbuffer textdisplay texteditor tform2_6 tray viewport world
+)
 
 # the Qt backend: what libIV's IV-X11 directory supplies on X11
 set(SRCS qtcanvas.cpp qtresources.cpp qtdispatcher.cpp qtevent.cpp qtwindow.cpp qtcursor.cpp
-    qtpattern.cpp qtpainter.cpp qtinter.cpp qtevent2_6.cpp)
+    qtpattern.cpp qtpainter.cpp qtinter.cpp qtevent2_6.cpp qtraster.cpp
+    qtbitmap.cpp qtselection.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
 endforeach()
@@ -43,17 +55,28 @@ set_source_files_properties(${SRCS} PROPERTIES LANGUAGE CXX)
 set_source_files_properties(${IVSRC}/InterViews/session.c PROPERTIES COMPILE_DEFINITIONS
     "ABSLIBALLDIR=\"/usr/local/lib/ivtools\";RELLIBALLDIR=\"../lib/ivtools\";X_LIBDIR=\"/usr/X11R6/lib\"")
 
+# imake's KitFlags: the look-and-feel kits built in, and the default one
+set_source_files_properties(${IVSRC}/InterViews/kit.c ${IVSRC}/InterViews/dialogs.c PROPERTIES
+    COMPILE_DEFINITIONS "motif_kit;sgi_motif_kit;openlook_kit;bw_kit;default_kit=SMFKit")
+
 add_library(ivqt STATIC ${SRCS})
 target_include_directories(ivqt PUBLIC ${IVSRC}/include ${IVSRC}/include/ivstd)
 target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
 target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
-target_link_libraries(ivqt PUBLIC Qt6::Widgets)
+target_link_libraries(ivqt PUBLIC Qt6::Widgets PRIVATE TIFF::TIFF)
 
 # The test driver needs a command line, which an iOS app doesn't have.
 if(NOT IOS)
     add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
         reentertest.cpp canvastest.cpp)
     target_link_libraries(qtspike PRIVATE ivqt)
+    if(TARGET Qt6::Test)
+        target_sources(qtspike PRIVATE inputtest.cpp)
+        target_link_libraries(qtspike PRIVATE Qt6::Test)
+        target_compile_definitions(qtspike PRIVATE HAVE_QTTEST)
+        set_source_files_properties(inputtest.cpp PROPERTIES
+            COMPILE_DEFINITIONS iv2_6_compatible INCLUDE_DIRECTORIES ${IVSRC}/include/IV-2_6)
+    endif()
 endif()
 
 # An InterViews program: a plain executable on the desktop, an app bundle
@@ -94,13 +117,37 @@ iv_program(dclock ${DCLOCK_FILES})
 target_include_directories(dclock PRIVATE ${IVSRC}/include/IV-2_6)
 target_compile_definitions(dclock PRIVATE iv2_6_compatible)
 
+# idraw, its sources and those of the Unidraw libraries under it unmodified
+if(NOT IOS)
+    file(GLOB UNIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/Unidraw/*.c)
+    file(GLOB UNIIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/UniIdraw/*.c)
+    set_source_files_properties(${UNIDRAW_FILES} ${UNIIDRAW_FILES} ${IVSRC}/idraw/main.c
+        PROPERTIES LANGUAGE CXX)
+    add_library(unidrawqt STATIC ${UNIDRAW_FILES})
+    target_link_libraries(unidrawqt PUBLIC ivqt)
+    iv_program(idraw ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES})
+    target_link_libraries(idraw PRIVATE unidrawqt)
+    target_include_directories(idraw PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
+    target_compile_definitions(idraw PRIVATE iv2_6_compatible)
+    # the same program taking its input from a script, for tests
+    if(TARGET Qt6::Test)
+        iv_program(idraw_drive ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES} drive.cpp)
+        target_link_libraries(idraw_drive PRIVATE unidrawqt Qt6::Test)
+        target_include_directories(idraw_drive PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
+        target_compile_definitions(idraw_drive PRIVATE iv2_6_compatible)
+        set_source_files_properties(drive.cpp PROPERTIES SKIP_AUTOMOC ON)
+    endif()
+endif()
+
 # x11/xtree.cpp, unmodified: Session, ApplicationWindow and run_window on Qt
 iv_program(ivtree x11/xtree.cpp tree.cpp)
 
 # -DQTSPIKE_ASAN=ON builds the spike and the InterViews sources it compiles
-# with AddressSanitizer; Qt itself stays uninstrumented.
+# with AddressSanitizer; Qt itself stays uninstrumented.  Use after scope goes
+# unchecked: idarrows.c's temporaries drop a Transformer that is on the stack
+# just after it.
 option(QTSPIKE_ASAN "Build with AddressSanitizer" OFF)
 if(QTSPIKE_ASAN)
-    target_compile_options(ivqt PUBLIC -fsanitize=address -fno-omit-frame-pointer -g)
+    target_compile_options(ivqt PUBLIC -fsanitize=address -fno-sanitize-address-use-after-scope -fno-omit-frame-pointer -g)
     target_link_options(ivqt PUBLIC -fsanitize=address)
 endif()

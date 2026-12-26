@@ -48,19 +48,8 @@
 #include <IV-2_6/InterViews/textdisplay.h>
 #include <IV-2_6/InterViews/world.h>
 
-#include <IV-X11/Xlib.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xevent.h>
-#include <IV-X11/xwindow.h>
-#include <IV-X11/xcanvas.h>
-#include <InterViews/window.h>
-extern "C" {
-#include <X11/Xatom.h>
-}
-
 #include <OS/math.h>
 #include <OS/string.h>
-#include <cstdio>
 #include <string.h>
 
 class FieldStringEditor : public StringEditor {
@@ -244,28 +233,15 @@ void FieldStringEditor::do_xselection_request(Event& e) {
   display->Scroll(0, origin, ymax);
   index_ = display->LineIndex(0, e.x);
   DoSelect(start_, index_);
-  XDisplay* disp = GetWorld()->display()->rep()->display_;
-  unsigned int win = GetCanvas()->rep()->window_->rep()->xwindow_;
-  Atom target_property = XInternAtom(disp, "PASTESTRING", false);
-  int ret = XConvertSelection(disp, XA_PRIMARY, XA_STRING, target_property,
-			      win, e.rep()->xevent_.xbutton.time);
+  SelectionManager* s = GetWorld()->display()->primary_selection();
+  s->request_text(GetCanvas()->window(), e);
 }
 
 void FieldStringEditor::do_xselection_paste(const Event& e) {
-  XDisplay* disp = GetWorld()->display()->rep()->display_;
-  unsigned int win = GetCanvas()->rep()->window_->rep()->xwindow_;
-  Atom target_property = XInternAtom(disp, "PASTESTRING", false);
-  Atom actual_atom;
-  int actual_format;
-  unsigned long ret_length, ret_remaining;
-  unsigned char* data;
-  int ret=XGetWindowProperty(disp, win, target_property,
-			     0L, BUFSIZ, false, XA_STRING,
-			     &actual_atom, &actual_format, &ret_length,
-			     &ret_remaining, &data);
-  if (ret == Success && data) {
-    InsertText((char*) data, strlen((char*)data));
-    XFree(data);
+  SelectionManager* s = GetWorld()->display()->primary_selection();
+  CopyString text;
+  if (s->requested_text(GetCanvas()->window(), text)) {
+    InsertText(text.string(), text.length());
   }
 }
 

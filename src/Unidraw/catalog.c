@@ -280,7 +280,7 @@ Catalog::Catalog (const char* domainName, Creator* creator, float version) {
     _substMap = new ObjectMap(nil, COMPONENT);
     _clipboard = new Clipboard;
 #ifdef __GNUC__
-    strcmp(_tmpfile, "/tmp/XXXXXX");
+    strcpy(_tmpfile, "/tmp/XXXXXX");
 #endif
 
     _edInfoMap = new NameMap;

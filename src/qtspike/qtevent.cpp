@@ -2,6 +2,7 @@
  * Event on Qt input events, in place of IV-X11/xevent.c.
  */
 
+#include "qtdispatcher.h"
 #include "qteventrep.h"
 
 #include <InterViews/handler.h>
@@ -150,7 +151,9 @@ boolean Event::read(long sec, long usec) {
 
 void Event::unread() { queue_.push_front(*this); }
 
+/* Qt's idea of the pointer moves only as Qt handles its input */
 void Event::poll() {
+    QtDispatcher::pump();
     EventRep& r = *rep();
     if (r.display_ == nil) {
         if (r.window_ != nil) {
@@ -212,6 +215,7 @@ EventType Event::type() const {
     case EventRep::down: return down;
     case EventRep::up: return up;
     case EventRep::key: return key;
+    case EventRep::selection: return selection_notify;
     default: return other_event;
     }
 }
@@ -222,6 +226,7 @@ const char* Event::typestr() const {
     case EventRep::down: return "ButtonPress";
     case EventRep::up: return "ButtonRelease";
     case EventRep::key: return "KeyPress";
+    case EventRep::selection: return "SelectionNotify";
     case EventRep::key_release: return "KeyRelease";
     case EventRep::enter: return "EnterNotify";
     case EventRep::leave: return "LeaveNotify";
@@ -304,9 +309,16 @@ unsigned int Event::mapkey(char* buf, unsigned int len) const {
 static unsigned int qt_state(Qt::KeyboardModifiers m) {
     unsigned int s = 0;
     if (m & Qt::ShiftModifier) s |= qt_ShiftMask;
-    if (m & Qt::ControlModifier) s |= qt_ControlMask;
     if (m & Qt::AltModifier) s |= qt_Mod1Mask;
+#ifdef Q_OS_MACOS
+    /* Qt's Control is the Command key and its Meta the Control key.  Both
+     * type control characters, so ^S is saving by either. */
+    if (m & Qt::ControlModifier) s |= qt_ControlMask | qt_Mod4Mask;
+    if (m & Qt::MetaModifier) s |= qt_ControlMask;
+#else
+    if (m & Qt::ControlModifier) s |= qt_ControlMask;
     if (m & Qt::MetaModifier) s |= qt_Mod4Mask;
+#endif
     return s;
 }
 
@@ -368,7 +380,7 @@ static void set_key(EventRep& r, const QKeyEvent* ke) {
     r.textlen_ = (unsigned int)(t.size() < (int)sizeof(r.text_) ? t.size() : sizeof(r.text_));
     memcpy(r.text_, t.constData(), r.textlen_);
     /* X's XLookupString gives a control character for Ctrl+letter */
-    if (r.textlen_ == 0 && (r.state_ & qt_ControlMask) && k >= Qt::Key_A && k <= Qt::Key_Z) {
+    if ((r.state_ & qt_ControlMask) && k >= Qt::Key_A && k <= Qt::Key_Z) {
         r.text_[0] = char((k - Qt::Key_A) + 1);
         r.textlen_ = 1;
     }

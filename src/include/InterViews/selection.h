@@ -26,13 +26,15 @@
 #define iv_selection_h
 
 #include <InterViews/resource.h>
+#include <OS/string.h>
 
 #include <InterViews/_enter.h>
 
 class Display;
+class Event;
 class SelectionHandler;
 class SelectionManagerRep;
-class String;
+class Window;
 
 class SelectionManager : public Resource {
 public:
@@ -54,6 +56,12 @@ public:
     SelectionManagerRep* rep() const;
 private:
     SelectionManagerRep* rep_;
+
+public:
+    /* Ask for the selection as text on behalf of a window, which gets an
+     * Event::selection_notify when it arrives and can then collect it. */
+    void request_text(Window*, const Event&);
+    boolean requested_text(Window*, CopyString&);
 };
 
 class SelectionHandler : public Resource {

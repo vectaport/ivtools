@@ -6,11 +6,13 @@
  * color, xor rubberbands) gets the same pixels.
  */
 
+#include <InterViews/bitmap.h>
 #include <InterViews/brush.h>
 #include <InterViews/canvas.h>
 #include <InterViews/color.h>
 #include <InterViews/font.h>
 #include <InterViews/pattern.h>
+#include <InterViews/raster.h>
 #include <InterViews/transformer.h>
 #include <IV-2_6/InterViews/painter.h>
 #include <OS/math.h>
@@ -21,6 +23,7 @@
 
 #include "qtcanvasrep.h"
 #include "qtpatternrep.h"
+#include "qtrasterrep.h"
 #include "qtresources.h"
 
 class PainterRep {
@@ -210,6 +213,25 @@ static QBrush fill_brush(const Pattern* pat, const Color* fg, const Color* bg, c
     return QBrush(pat->rep()->stipple(qt_color(fg), qt_color(bg), r->fillbg));
 }
 
+/* whether t does more than translate something x by y pixels */
+static bool transforms(const Transformer* t, int x, int y) {
+    if (t == nil) return false;
+    float a00, a01, a10, a11, a20, a21;
+    t->matrix(a00, a01, a10, a11, a20, a21);
+    return int((a00 - 1) * x) != 0 || int(a01 * y) != 0 ||
+        int(a10 * x) != 0 || int((a11 - 1) * y) != 0;
+}
+
+/* The transform taking pixels right of and below (x, y) to device pixels,
+ * for a canvas of height h. */
+static QTransform device(const Transformer* t, float x, float y, int xoff, int yoff, int h) {
+    float a00 = 1, a01 = 0, a10 = 0, a11 = 1, a20 = 0, a21 = 0;
+    if (t != nil) t->matrix(a00, a01, a10, a11, a20, a21);
+    float ox = x * a00 + y * a10 + a20 + xoff;
+    float oy = x * a01 + y * a11 + a21 + yoff;
+    return QTransform(a00, -a01, -a10, a11, ox, h - oy);
+}
+
 void Painter::Text(Canvas* c, const char* s, int len, IntCoord x, IntCoord y) {
     if (c == nil || s == nil || len == 0 || font == nil) return;
     Surface p(c, rep);
@@ -223,6 +245,10 @@ void Painter::Text(Canvas* c, const char* s, int len, IntCoord x, IntCoord y) {
     QFont qf = qt_font(font, 1.0f);
     QFontMetrics m(qf);
     QString str = QString::fromLatin1(s, len);
+    if (transforms(matrix, font->Width(s, len), font->Height())) {
+        p->setTransform(device(matrix, x, ybase, xoff, yoff, c->pheight()));
+        x0 = y0 = 0;
+    }
     if (rep->fillbg) {
         p->fillRect(QRect(x0, y0 - m.ascent(), m.horizontalAdvance(str), m.height()), qt_color(bg));
     }
@@ -230,17 +256,48 @@ void Painter::Text(Canvas* c, const char* s, int len, IntCoord x, IntCoord y) {
     p->setPen(rep->x_or ? xor_color(fg, bg) : qt_color(fg));
     p->drawText(x0, y0, str);
     if (style & Boldface) p->drawText(x0 - 1, y0, str);
-    if (style & Underlined) {
-        IntCoord ux1, uy, ux2, uy2;
-        Map(c, x, ybase, ux1, uy);
-        Map(c, x + font->Width(s, len) - 1, ybase, ux2, uy2);
-        p->drawLine(ux1, uy, ux2, uy2);
-    }
+    if (style & Underlined) p->drawLine(x0, y0 - 1, x0 + font->Width(s, len) - 1, y0 - 1);
 }
 
-/* bitmaps and rasters wait for Qt Bitmap and Raster backends */
-void Painter::Stencil(Canvas*, IntCoord, IntCoord, Bitmap*, Bitmap*) { }
-void Painter::RasterRect(Canvas*, IntCoord, IntCoord, Raster*) { }
+/* No mask paints the background where bitmap is clear; bitmap as its own mask
+ * leaves that alone; any other mask confines both colors. */
+void Painter::Stencil(Canvas* c, IntCoord x, IntCoord y, Bitmap* bitmap, Bitmap* mask) {
+    if (c == nil || bitmap == nil) return;
+    rep->x_or = false;
+    Surface p(c, rep);
+    if (!p.ok()) return;
+    const BitmapRep& b = *bitmap->rep();
+    QColor fg = qt_color(foreground), bg = qt_color(background);
+    QImage img = b.colored(fg, mask == bitmap ? QColor(Qt::transparent) : bg);
+    float left = x + b.left_, top = y + b.top_;
+    if (mask != nil && mask != bitmap) {
+        const BitmapRep& m = *mask->rep();
+        int dx = Math::round(m.left_ - b.left_), dy = Math::round(b.top_ - m.top_);
+        QImage masked(m.mask_.size(), QImage::Format_ARGB32_Premultiplied);
+        for (int v = 0; v < masked.height(); ++v) {
+            for (int u = 0; u < masked.width(); ++u) {
+                masked.setPixelColor(
+                    u, v, !m.set(u, v) ? QColor(Qt::transparent) : b.set(u + dx, v + dy) ? fg : bg
+                );
+            }
+        }
+        img = masked;
+        left = x + m.left_;
+        top = y + m.top_;
+    }
+    p->setTransform(device(matrix, left, top, xoff, yoff, c->pheight()));
+    p->drawImage(0, 0, img);
+}
+
+/* as X's, one row above where the raster's bottom left would put it */
+void Painter::RasterRect(Canvas* c, IntCoord x, IntCoord y, Raster* r) {
+    if (c == nil || r == nil) return;
+    Surface p(c, rep);
+    if (!p.ok()) return;
+    const QImage& img = r->rep()->image_;
+    p->setTransform(device(matrix, x, y + img.height(), xoff, yoff, c->pheight() - 1));
+    p->drawImage(0, 0, img);
+}
 
 void Painter::Point(Canvas* c, IntCoord x, IntCoord y) {
     Surface p(c, rep);
@@ -416,21 +473,23 @@ void Painter::FillPolygon(Canvas* c, IntCoord x[], IntCoord y[], int n) {
     FillPolygonNoMap(c, mx.data(), my.data(), n);
 }
 
-/* an axis-aligned copy between buffered canvases; rotated copies are
- * outside the spike */
+/* a copy between buffered canvases, in the shape the matrix gives the
+ * source rectangle */
 void Painter::Copy(
     Canvas* src, IntCoord x1, IntCoord y1, IntCoord x2, IntCoord y2,
     Canvas* dst, IntCoord x0, IntCoord y0
 ) {
     if (src == nil || dst == nil || src->rep()->image_.isNull()) return;
-    IntCoord sx1 = x1, sy1 = y1, sx2 = x2, sy2 = y2, dx1 = x0, dy1 = y0;
+    IntCoord cx[4] = { x1, x1, x2, x2 }, cy[4] = { y1, y2, y2, y1 };
+    IntCoord dx1 = x0, dy1 = y0;
     if (matrix != nil) {
-        matrix->Transform(x1, y1, sx1, sy1);
-        matrix->Transform(x2, y2, sx2, sy2);
+        for (int i = 0; i < 4; ++i) matrix->Transform(cx[i], cy[i], cx[i], cy[i]);
         matrix->Transform(x0, y0, dx1, dy1);
     }
-    int minx = Math::min(sx1, sx2), maxx = Math::max(sx1, sx2);
-    int miny = Math::min(sy1, sy2), maxy = Math::max(sy1, sy2);
+    int sx1 = cx[0], sy1 = cy[0];
+    int minx = Math::min(cx[0], cx[1], cx[2], cx[3]), maxx = Math::max(cx[0], cx[1], cx[2], cx[3]);
+    int miny = Math::min(cy[0], cy[1], cy[2], cy[3]), maxy = Math::max(cy[0], cy[1], cy[2], cy[3]);
+    bool upright = (cx[0] == cx[1] || cy[0] == cy[1]) && (cx[0] == cx[3] || cy[0] == cy[3]);
     int w = maxx - minx + 1, h = maxy - miny + 1;
     int sx = minx + xoff;
     int sy = src->pheight() - 1 - (maxy + yoff);
@@ -443,5 +502,10 @@ void Painter::Copy(
     from.setDevicePixelRatio(src->rep()->image_.devicePixelRatio());
     Surface p(dst, rep);
     if (!p.ok()) return;
+    if (!upright) {
+        QPolygon shape;
+        for (int i = 0; i < 4; ++i) shape << QPoint(dx + cx[i] - minx, dy + maxy - cy[i]);
+        p->setClipRegion(QRegion(shape), Qt::IntersectClip);
+    }
     p->drawImage(dx, dy, from);
 }

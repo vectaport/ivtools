@@ -113,9 +113,6 @@ static void do_color(ostream& out, const Color* color) {
   }
 }
 
-#include <InterViews/session.h>
-#include <IV-X11/xbrush.h>
-
 static void do_brush(ostream& out, const Brush* brush) {
     Coord linewidth = brush->width();
     out << (double)linewidth << " setlinewidth\n";

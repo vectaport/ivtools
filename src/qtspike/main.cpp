@@ -14,6 +14,7 @@ int event_test();
 int event_demo(const char* grab);
 int reenter_test();
 int canvas_test();
+int input_test();
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -37,6 +38,12 @@ int main(int argc, char** argv) {
     if (argc > 1 && QString(argv[1]) == "--canvas-test") {
         return canvas_test();
     }
+#ifdef HAVE_QTTEST
+    /* --input-test checks input reaching nested 2.6 Interactors */
+    if (argc > 1 && QString(argv[1]) == "--input-test") {
+        return input_test();
+    }
+#endif
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");
     /* --grab file.png renders once and saves it, for checking without a window */
