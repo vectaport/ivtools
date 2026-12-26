@@ -11,11 +11,11 @@
 #include <InterViews/window.h>
 #include <keysyms.h>
 
+#include "qtguiapp.h"
 #include <QCoreApplication>
 #include <QCursor>
 #include <QEnterEvent>
 #include <QEventLoop>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QScreen>

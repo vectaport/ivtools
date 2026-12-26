@@ -20,6 +20,7 @@
 #include <InterViews/shape.h>
 #include <InterViews/world.h>
 
+#include "qtguiapp.h"
 #include <QElapsedTimer>
 #include <QTest>
 #include <QTimer>

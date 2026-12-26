@@ -64,16 +64,20 @@ target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
 target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
 target_link_libraries(ivqt PUBLIC Qt6::Widgets)
 
-# ivtools' own libtiff, with the options imake gives it on a Mac.  Its Group 3
-# and 4 decoding tables come from a program run during the build, compiled
-# for the machine building even when the target is iOS.
+# ivtools' own libtiff, with the options imake gives it on a Mac; glibc hides
+# the BSD types it uses under _XOPEN_SOURCE.  Its Group 3 and 4 decoding
+# tables come from a program run during the build, compiled for the machine
+# building even when the target is iOS.
 if(CMAKE_HOST_APPLE)
     set(HOST_CC xcrun --sdk macosx clang)
 else()
     set(HOST_CC ${CMAKE_C_COMPILER})
 endif()
 set(TIFFSRC ${IVSRC}/TIFF)
-set(TIFF_FLAGS -DHAVE_IEEEFP -D_XOPEN_SOURCE)
+set(TIFF_FLAGS -DHAVE_IEEEFP)
+if(APPLE)
+    list(APPEND TIFF_FLAGS -D_XOPEN_SOURCE)
+endif()
 set(G3STATES ${CMAKE_CURRENT_BINARY_DIR}/tiff/g3states.h)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tiff)
 add_custom_command(OUTPUT ${G3STATES}

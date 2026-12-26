@@ -11,8 +11,8 @@
 #include <InterViews/window.h>
 #include <OS/string.h>
 
+#include "qtguiapp.h"
 #include <QClipboard>
-#include <QGuiApplication>
 #include <cstdlib>
 #include <string>
 

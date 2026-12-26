@@ -12,6 +12,7 @@
 #include <InterViews/transformer.h>
 #include <IV-2_6/InterViews/painter.h>
 
+#include "qtguiapp.h"
 #include <QApplication>
 #include <QPaintEvent>
 #include <QPainter>

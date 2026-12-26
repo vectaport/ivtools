@@ -20,6 +20,7 @@
 #include <InterViews/window.h>
 #include <OS/string.h>
 
+#include "qtguiapp.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCursor>
