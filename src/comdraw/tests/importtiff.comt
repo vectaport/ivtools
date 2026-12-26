@@ -1,0 +1,68 @@
+// src/comdraw/tests/importtiff.comt -- import() of TIFF files, read by
+// ivtools' own libtiff (src/TIFF).
+//
+// coverage: import peek
+// funcs: import peek open index
+//
+// The fixtures are base64 text, written out by a shell because comterp has no
+// binary file output.  Each holds the same 4x3 image, top row first:
+//   red        green      blue       white
+//   black      (255,128,0) ...
+//   (51,102,153) ...
+// peek() counts rows from the bottom.
+
+ok=true
+srand(int(time(:raw)))
+base=print("/tmp/ivtools-importtiff-%d" int(rand(0,999999)) :str)
+
+write=func(*$$open("echo "+b64+" | base64 -d > "+path+" && echo written" :pipe))
+near=func(abs(at(v 0)-r)<0.01&&abs(at(v 1)-g)<0.01&&abs(at(v 2)-b)<0.01)
+colorsok=func(
+  near(:v peek(ras 0 2) :r 1.0 :g 0.0 :b 0.0)&&
+  near(:v peek(ras 1 2) :r 0.0 :g 1.0 :b 0.0)&&
+  near(:v peek(ras 2 2) :r 0.0 :g 0.0 :b 1.0)&&
+  near(:v peek(ras 3 2) :r 1.0 :g 1.0 :b 1.0)&&
+  near(:v peek(ras 0 1) :r 0.0 :g 0.0 :b 0.0)&&
+  near(:v peek(ras 3 1) :r 1.0 :g 0.502 :b 0.0)&&
+  near(:v peek(ras 0 0) :r 0.2 :g 0.4 :b 0.6))
+
+// --- test 1: little-endian, uncompressed ---
+write(:path base+"-le.tif" :b64 "SUkqACwAAAD/AAAA/wAAAP////8AAAD/gAD/gAD/gAAzZpkzZpkzZpkzZpkLAAABAwABAAAABAAAAAEBAwABAAAAAwAAAAIBAwADAAAAtgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAACAAAAvAAAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBAwABAAAAAgAAABcBAwACAAAAGAAMABwBAwABAAAAAQAAAAAAAAAIAAgACAAIAAAAIAAAAA==")
+im=import(base+"-le.tif")
+good=im!=nil&&colorsok(:ras im)
+ok=ok&&good
+print("1 import(\"le.tif\") -- little-endian, uncompressed (expect true): %v\n" good)
+
+// --- test 2: big-endian, PackBits ---
+write(:path base+"-be.tif" :b64 "TU0AKgAAACwA//4AAP/+AP3//gAI/4AA/4AA/4AACzNmmTNmmTNmmTNmmQAACwEAAAMAAAABAAQAAAEBAAMAAAABAAMAAAECAAMAAAADAAAAtgEDAAMAAAABgAUAAAEGAAMAAAABAAIAAAERAAQAAAACAAAAxAESAAMAAAABAAEAAAEVAAMAAAABAAMAAAEWAAMAAAABAAIAAAEXAAQAAAACAAAAvAEcAAMAAAABAAEAAAAAAAAACAAIAAgAAAAWAAAADQAAAAgAAAAe")
+im=import(base+"-be.tif")
+good=im!=nil&&colorsok(:ras im)
+ok=ok&&good
+print("2 import(\"be.tif\") -- big-endian, PackBits (expect true): %v\n" good)
+
+// --- test 3: big-endian, LZW ---
+write(:path base+"-lzw.tif" :b64 "TU0AKgAAACiAP8AQOBQR/weBgB/oCFQyFgCAgIAMzMmYFBIHBYCAAAALAQAAAwAAAAEABAAAAQEAAwAAAAEAAwAAAQIAAwAAAAMAAACyAQMAAwAAAAEABQAAAQYAAwAAAAEAAgAAAREABAAAAAIAAAC4ARIAAwAAAAEAAQAAARUAAwAAAAEAAwAAARYAAwAAAAEAAgAAARcAAwAAAAIAFAALARwAAwAAAAEAAQAAAAAAAAAIAAgACAAAAAgAAAAc")
+im=import(base+"-lzw.tif")
+good=im!=nil&&colorsok(:ras im)
+ok=ok&&good
+print("3 import(\"lzw.tif\") -- big-endian, LZW (expect true): %v\n" good)
+
+// --- test 4: tiled, separate color planes ---
+write(:path base+"-tile.tif" :b64 "SUkqAAgDAAD/AAD/AAAAAAAAAAAAAAAAAP///wAAAAAAAAAAAAAAADMzMzMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8A/wAAAAAAAAAAAAAAAACAgIAAAAAAAAAAAAAAAABmZmZmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAmZmZmQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAABAwABAAAABAAAAAEBAwABAAAAAwAAAAIBAwADAAAAngMAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABwBAwABAAAAAgAAAEIBAwABAAAAEAAAAEMBAwABAAAAEAAAAEQBBAADAAAAqgMAAEUBAwADAAAApAMAAAAAAAAIAAgACAAAAQABAAEIAAAACAEAAAgCAAA=")
+im=import(base+"-tile.tif")
+good=im!=nil&&colorsok(:ras im)
+ok=ok&&good
+print("4 import(\"tile.tif\") -- tiled, separate color planes (expect true): %v\n" good)
+
+// --- test 5: a file cut short, so its directory is missing ---
+// intentional error: truncated TIFF -- do not remove or make valid
+print("INTENTIONAL: the next line reports a TIFF directory that can not be read\n")
+write(:path base+"-cut.tif" :b64 "SUkqACwAAAD/AAAA/wAAAP////8AAAD/gAD/gAD/gAAzZpkzZpkzZpkzZpkLAAABAwABAAAABAAAAAEB")
+im=import(base+"-cut.tif")
+ok=ok&&(im==nil)
+print("5 import(\"cut.tif\") -- truncated (expect nil): %v\n" im)
+
+*$$open("rm -f "+base+"-*.tif; echo removed" :pipe)
+
+print("importtiff: %v\n" ok)
+ok

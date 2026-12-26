@@ -62,12 +62,12 @@ int DECLARE3(setShortArray, u_short**, wpp, u_short*, wp, long, n)
 }
 
 static
-int DECLARE3(setLongArray, u_long**, wpp, u_long*, wp, long, n)
+int DECLARE3(setLongArray, uint32_t**, wpp, uint32_t*, wp, long, n)
 {
 	if (*wpp)
 		free((char *)*wpp), *wpp = 0;
-	n *= sizeof (u_long);
-	if (wp && (*wpp = (u_long *)malloc(n)))
+	n *= sizeof (uint32_t);
+	if (wp && (*wpp = (uint32_t *)malloc(n)))
 		bcopy(wp, *wpp, n);
 	return 0;
 }
@@ -164,13 +164,13 @@ static int TIFFSetField1(TIFF * tif, int tag, va_list ap)
 
 	switch (tag) {
 	case TIFFTAG_SUBFILETYPE:
-		td->td_subfiletype = va_arg(ap, u_long);
+		td->td_subfiletype = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_IMAGEWIDTH:
-		td->td_imagewidth = va_arg(ap, u_long);
+		td->td_imagewidth = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_IMAGELENGTH:
-		td->td_imagelength = va_arg(ap, u_long);
+		td->td_imagelength = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_BITSPERSAMPLE:
 		td->td_bitspersample = va_arg(ap, int);
@@ -252,7 +252,7 @@ static int TIFFSetField1(TIFF * tif, int tag, va_list ap)
 			td->td_samplesperpixel = v;
 		break;
 	case TIFFTAG_ROWSPERSTRIP:
-		v = va_arg(ap, u_long);
+		v = va_arg(ap, uint32_t);
 		if (v == 0)
 			goto badvalue;
 		td->td_rowsperstrip = v;
@@ -289,10 +289,10 @@ static int TIFFSetField1(TIFF * tif, int tag, va_list ap)
 		td->td_yposition = va_arg(ap, dblparam_t);
 		break;
 	case TIFFTAG_GROUP3OPTIONS:
-		td->td_group3options = va_arg(ap, u_long);
+		td->td_group3options = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_GROUP4OPTIONS:
-		td->td_group4options = va_arg(ap, u_long);
+		td->td_group4options = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_RESOLUTIONUNIT:
 		v = va_arg(ap, int);
@@ -332,30 +332,30 @@ static int TIFFSetField1(TIFF * tif, int tag, va_list ap)
 		td->td_matteing = va_arg(ap, int);
 		break;
 	case TIFFTAG_BADFAXLINES:
-		td->td_badfaxlines = va_arg(ap, u_long);
+		td->td_badfaxlines = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_CLEANFAXDATA:
 		td->td_cleanfaxdata = va_arg(ap, int);
 		break;
 	case TIFFTAG_CONSECUTIVEBADFAXLINES:
-		td->td_badfaxrun = va_arg(ap, u_long);
+		td->td_badfaxrun = va_arg(ap, uint32_t);
 		break;
 	case TIFFTAG_TILEWIDTH:
-		v = va_arg(ap, u_long);
+		v = va_arg(ap, uint32_t);
 		if (v % 8)
 			goto badvalue;
 		td->td_tilewidth = v;
 		tif->tif_flags |= TIFF_ISTILED;
 		break;
 	case TIFFTAG_TILELENGTH:
-		v = va_arg(ap, u_long);
+		v = va_arg(ap, uint32_t);
 		if (v % 8)
 			goto badvalue;
 		td->td_tilelength = v;
 		tif->tif_flags |= TIFF_ISTILED;
 		break;
 	case TIFFTAG_TILEDEPTH:
-		v = va_arg(ap, u_long);
+		v = va_arg(ap, uint32_t);
 		if (v == 0)
 			goto badvalue;
 		td->td_tiledepth = v;
@@ -370,7 +370,7 @@ static int TIFFSetField1(TIFF * tif, int tag, va_list ap)
 		td->td_sampleformat = v;
 		break;
 	case TIFFTAG_IMAGEDEPTH:
-		td->td_imagedepth = va_arg(ap, u_long);
+		td->td_imagedepth = va_arg(ap, uint32_t);
 		break;
 #ifdef YCBCR_SUPPORT
 	case TIFFTAG_YCBCRCOEFFICIENTS:
@@ -538,13 +538,13 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 
 	switch (tag) {
 	case TIFFTAG_SUBFILETYPE:
-		*va_arg(ap, u_long *) = td->td_subfiletype;
+		*va_arg(ap, uint32_t *) = td->td_subfiletype;
 		break;
 	case TIFFTAG_IMAGEWIDTH:
-		*va_arg(ap, u_long *) = td->td_imagewidth;
+		*va_arg(ap, uint32_t *) = td->td_imagewidth;
 		break;
 	case TIFFTAG_IMAGELENGTH:
-		*va_arg(ap, u_long *) = td->td_imagelength;
+		*va_arg(ap, uint32_t *) = td->td_imagelength;
 		break;
 	case TIFFTAG_BITSPERSAMPLE:
 		*va_arg(ap, u_short *) = td->td_bitspersample;
@@ -592,7 +592,7 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 		*va_arg(ap, u_short *) = td->td_samplesperpixel;
 		break;
 	case TIFFTAG_ROWSPERSTRIP:
-		*va_arg(ap, u_long *) = td->td_rowsperstrip;
+		*va_arg(ap, uint32_t *) = td->td_rowsperstrip;
 		break;
 	case TIFFTAG_MINSAMPLEVALUE:
 		*va_arg(ap, u_short *) = td->td_minsamplevalue;
@@ -619,10 +619,10 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 		*va_arg(ap, char **) = td->td_pagename;
 		break;
 	case TIFFTAG_GROUP3OPTIONS:
-		*va_arg(ap, u_long *) = td->td_group3options;
+		*va_arg(ap, uint32_t *) = td->td_group3options;
 		break;
 	case TIFFTAG_GROUP4OPTIONS:
-		*va_arg(ap, u_long *) = td->td_group4options;
+		*va_arg(ap, uint32_t *) = td->td_group4options;
 		break;
 	case TIFFTAG_RESOLUTIONUNIT:
 		*va_arg(ap, u_short *) = td->td_resolutionunit;
@@ -645,11 +645,11 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 		break;
 	case TIFFTAG_STRIPOFFSETS:
 	case TIFFTAG_TILEOFFSETS:
-		*va_arg(ap, u_long **) = td->td_stripoffset;
+		*va_arg(ap, uint32_t **) = td->td_stripoffset;
 		break;
 	case TIFFTAG_STRIPBYTECOUNTS:
 	case TIFFTAG_TILEBYTECOUNTS:
-		*va_arg(ap, u_long **) = td->td_stripbytecount;
+		*va_arg(ap, uint32_t **) = td->td_stripbytecount;
 		break;
 	case TIFFTAG_MATTEING:
 		*va_arg(ap, u_short *) = td->td_matteing;
@@ -659,22 +659,22 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 		*va_arg(ap, u_short **) = &td->td_matteing;
 		break;
 	case TIFFTAG_BADFAXLINES:
-		*va_arg(ap, u_long *) = td->td_badfaxlines;
+		*va_arg(ap, uint32_t *) = td->td_badfaxlines;
 		break;
 	case TIFFTAG_CLEANFAXDATA:
 		*va_arg(ap, u_short *) = td->td_cleanfaxdata;
 		break;
 	case TIFFTAG_CONSECUTIVEBADFAXLINES:
-		*va_arg(ap, u_long *) = td->td_badfaxrun;
+		*va_arg(ap, uint32_t *) = td->td_badfaxrun;
 		break;
 	case TIFFTAG_TILEWIDTH:
-		*va_arg(ap, u_long *) = td->td_tilewidth;
+		*va_arg(ap, uint32_t *) = td->td_tilewidth;
 		break;
 	case TIFFTAG_TILELENGTH:
-		*va_arg(ap, u_long *) = td->td_tilelength;
+		*va_arg(ap, uint32_t *) = td->td_tilelength;
 		break;
 	case TIFFTAG_TILEDEPTH:
-		*va_arg(ap, u_long *) = td->td_tiledepth;
+		*va_arg(ap, uint32_t *) = td->td_tiledepth;
 		break;
 	case TIFFTAG_DATATYPE:
 		*va_arg(ap, u_short *) =
@@ -685,7 +685,7 @@ static int TIFFGetField1(TIFFDirectory * td, int tag, va_list ap)
 		*va_arg(ap, u_short *) = td->td_sampleformat;
 		break;
 	case TIFFTAG_IMAGEDEPTH:
-		*va_arg(ap, u_long *) = td->td_imagedepth;
+		*va_arg(ap, uint32_t *) = td->td_imagedepth;
 		break;
 #ifdef YCBCR_SUPPORT
 	case TIFFTAG_YCBCRCOEFFICIENTS:
@@ -920,7 +920,7 @@ int TIFFSetDirectory(TIFF *tif, int dirn)
 {
 	static char module[] = "TIFFSetDirectory";
 	u_short dircount;
-	long nextdir;
+	uint32_t nextdir;
 	int n;
 
 	nextdir = tif->tif_header.tiff_diroff;
@@ -940,7 +940,7 @@ int TIFFSetDirectory(TIFF *tif, int dirn)
 			return (0);
 		}
 		if (tif->tif_flags & TIFF_SWAB)
-			TIFFSwabLong((u_long *)&nextdir);
+			TIFFSwabLong(&nextdir);
 	}
 	tif->tif_nextdiroff = nextdir;
 	/*

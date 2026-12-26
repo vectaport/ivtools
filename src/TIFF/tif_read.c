@@ -160,7 +160,7 @@ int TIFFReadRawStrip(TIFF * tif, u_int strip, u_char * buf, u_int size)
 {
 	static char module[] = "TIFFReadRawStrip";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	if (!TIFFCheckRead(tif, 0))
 		return (-1);
@@ -215,7 +215,7 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
 {
 	static char module[] = "TIFFFillStrip";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	bytecount = td->td_stripbytecount[strip];
 #ifdef MMAP_SUPPORT
@@ -288,13 +288,13 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
  * Read and decompress a tile of data.  The
  * tile is selected by the (x,y,z,s) coordinates.
  */
-int TIFFReadTile(TIFF * tif, u_char * buf, u_long x, u_long y, u_long z, u_int s)
+int TIFFReadTile(TIFF * tif, u_char * buf, uint32_t x, uint32_t y, uint32_t z, u_int s)
 {
 	u_int tile;
 
 	if (!TIFFCheckRead(tif, 1) || !TIFFCheckTile(tif, x, y, z, s))
 		return (-1);
-	tile = TIFFComputeTile(tif, x, y, z, s);
+	tile = TIFFComputeTile(tif, x, y, s, z);
 	if ((tile >= tif->tif_dir.td_nstrips)) {
 		TIFFError(tif->tif_name, "%d: Tile out of range, max %d",
 		    tile, tif->tif_dir.td_nstrips);
@@ -337,7 +337,7 @@ int TIFFReadRawTile(TIFF * tif, u_int tile, u_char * buf, u_int size)
 {
 	static char module[] = "TIFFReadRawTile";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	if (!TIFFCheckRead(tif, 1))
 		return (-1);
@@ -392,7 +392,7 @@ static int TIFFFillTile(TIFF * tif, u_int tile)
 {
 	static char module[] = "TIFFFillTile";
 	TIFFDirectory *td = &tif->tif_dir;
-	u_long bytecount;
+	uint32_t bytecount;
 
 	bytecount = td->td_stripbytecount[tile];
 #ifdef MMAP_SUPPORT

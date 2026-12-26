@@ -23,8 +23,8 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --input-test       # check input reach
 ```
 
 libtiff is ivtools' own, compiled from `src/TIFF` as the X11 build does.
-It takes `long` for 32 bits, so on a 64-bit machine neither build reads a
-TIFF yet: importing one into `idraw` gives nothing.
+It reads uncompressed, PackBits and LZW files; the fax compressions (CCITT
+Group 3 and 4) are left out of both builds.
 
 `--input-test` and `idraw_drive` need Qt's Test module; without that module
 the build leaves those two out.

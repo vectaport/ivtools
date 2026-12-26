@@ -29,25 +29,25 @@
 
 #ifdef tahoe
 typedef	struct ieeedouble {
-	u_long	sign	: 1,
+	uint32_t	sign	: 1,
 		exp	: 11,
 		mant	: 20;
-	u_long	mant2;
+	uint32_t	mant2;
 } ieeedouble;
 typedef	struct ieeefloat {
-	u_long	sign	: 1,
+	uint32_t	sign	: 1,
 		exp	: 8,
 		mant	: 23;
 } ieeefloat;
 
 typedef	struct {
-	u_long	sign	: 1,
+	uint32_t	sign	: 1,
 		exp	: 8,
 		mant	: 23;
-	u_long	mant2;
+	uint32_t	mant2;
 } nativedouble;
 typedef	struct {
-	u_long	sign	: 1,
+	uint32_t	sign	: 1,
 		exp	: 8,
 		mant	: 23;
 } nativefloat;
@@ -74,26 +74,26 @@ typedef	struct {
 
 #ifdef vax
 typedef	struct ieeedouble {
-	u_long	mant	: 20,
+	uint32_t	mant	: 20,
 		exp	: 11,
 		sign	: 1;
-	u_long	mant2;
+	uint32_t	mant2;
 } ieeedouble;
 typedef	struct ieeefloat {
-	u_long	mant	: 23,
+	uint32_t	mant	: 23,
 		exp	: 8,
 		sign	: 1;
 } ieeefloat;
 
 typedef	struct {
-	u_long	mant1	: 7,
+	uint32_t	mant1	: 7,
 		exp	: 8,
 		sign	: 1,
 		mant2	: 16;
-	u_long	mant3;
+	uint32_t	mant3;
 } nativedouble;
 typedef	struct {
-	u_long	mant1	: 7,
+	uint32_t	mant1	: 7,
 		exp	: 8,
 		sign	: 1,
 		mant2	: 16;

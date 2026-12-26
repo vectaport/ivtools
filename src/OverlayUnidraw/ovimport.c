@@ -1710,6 +1710,8 @@ GraphicComp* OvImportCmd::TIFF_Image (const char* pathname) {
 
 OverlayRaster* OvImportCmd::TIFF_Raster (const char* pathname) {
     Raster* raster = TIFFRaster::load(pathname);
+    if (raster == nil)
+        return nil;
     OverlayRaster* ovraster = new OverlayRaster(*raster);
     delete raster;
     ovraster->flush();

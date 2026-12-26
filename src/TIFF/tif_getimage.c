@@ -32,7 +32,7 @@
 #include "prototypes.h"
 
 typedef	u_char RGBvalue;
-static	u_long width, height;		/* image width & height */
+static	uint32_t width, height;		/* image width & height */
 static	u_short bitspersample;
 static	u_short samplesperpixel;
 static	u_short photometric;
@@ -47,14 +47,14 @@ static	u_short YCbCrVertSampling;
 static	float *YCbCrCoeffs;
 static	float *refBlackWhite;
 
-static	u_long **BWmap;
-static	u_long **PALmap;
+static	uint32_t **BWmap;
+static	uint32_t **PALmap;
 
 int makecmap(u_short *rmap, u_short *gmap, u_short *bmap);
 int makebwmap(RGBvalue *Map);
-static	int gt(TIFF *, int, int, u_long *);
+static	int gt(TIFF *, int, int, uint32_t *);
 
-#define	PACK(r,g,b)	((u_long)(r)|((u_long)(g)<<8)|((u_long)(b)<<16))
+#define	PACK(r,g,b)	((uint32_t)(r)|((uint32_t)(g)<<8)|((uint32_t)(b)<<16))
 
 /*
  * Greyscale images with less than 8 bits/sample are handled
@@ -67,15 +67,15 @@ int makebwmap(RGBvalue * Map)
 {
 	register int i;
 	int nsamples = 8 / bitspersample;
-	register u_long *p;
+	register uint32_t *p;
 
-	BWmap = (u_long **)malloc(
-	    256*sizeof (u_long *)+(256*nsamples*sizeof(u_long)));
+	BWmap = (uint32_t **)malloc(
+	    256*sizeof (uint32_t *)+(256*nsamples*sizeof(uint32_t)));
 	if (BWmap == NULL) {
 		TIFFError(filename, "No space for B&W mapping table");
 		return (0);
 	}
-	p = (u_long *)(BWmap + 256);
+	p = (uint32_t *)(BWmap + 256);
 	for (i = 0; i < 256; i++) {
 		BWmap[i] = p;
 		switch (bitspersample) {
@@ -121,15 +121,15 @@ int makecmap(u_short * rmap, u_short * gmap, u_short * bmap)
 {
 	register int i;
 	int nsamples = 8 / bitspersample;
-	register u_long *p;
+	register uint32_t *p;
 
-	PALmap = (u_long **)malloc(
-	    256*sizeof (u_long *)+(256*nsamples*sizeof(u_long)));
+	PALmap = (uint32_t **)malloc(
+	    256*sizeof (uint32_t *)+(256*nsamples*sizeof(uint32_t)));
 	if (PALmap == NULL) {
 		TIFFError(filename, "No space for Palette mapping table");
 		return (0);
 	}
-	p = (u_long *)(PALmap + 256);
+	p = (uint32_t *)(PALmap + 256);
 	for (i = 0; i < 256; i++) {
 		PALmap[i] = p;
 #define	CMAP(x)	\
@@ -168,10 +168,10 @@ c = x; *p++ = PACK(rmap[c]&0xff, gmap[c]&0xff, bmap[c]&0xff);
 
 
 
-int TIFFReadRGBAImage(TIFF * tif, u_long rwidth, u_long rheight, u_long * raster, int stop)
+int TIFFReadRGBAImage(TIFF * tif, uint32_t rwidth, uint32_t rheight, uint32_t * raster, int stop)
 {
 	int ok;
-	u_long width, height;
+	uint32_t width, height;
 
 	TIFFGetFieldDefaulted(tif, TIFFTAG_BITSPERSAMPLE, &bitspersample);
 	switch (bitspersample) {
@@ -234,13 +234,13 @@ checkcmap(int n, u_short * r, u_short * g, u_short * b)
 	return (8);
 }
 
-static	int gtTileContig(TIFF *tif, u_long *raster, RGBvalue *Map, u_long h, u_long w);
-static	int gtTileSeparate(TIFF *tif, u_long *raster, RGBvalue *Map, u_long h, u_long w);
-static	int gtStripContig(TIFF *tif, u_long *raster, RGBvalue *Map, u_long h, u_long w);
-static	int gtStripSeparate(TIFF *tif, u_long *raster, register RGBvalue *Map, u_long h, u_long w);
+static	int gtTileContig(TIFF *tif, uint32_t *raster, RGBvalue *Map, uint32_t h, uint32_t w);
+static	int gtTileSeparate(TIFF *tif, uint32_t *raster, RGBvalue *Map, uint32_t h, uint32_t w);
+static	int gtStripContig(TIFF *tif, uint32_t *raster, RGBvalue *Map, uint32_t h, uint32_t w);
+static	int gtStripSeparate(TIFF *tif, uint32_t *raster, register RGBvalue *Map, uint32_t h, uint32_t w);
 static	void initYCbCrConversion();
 
-static int gt(TIFF * tif, int w, int h, u_long * raster)
+static int gt(TIFF * tif, int w, int h, uint32_t * raster)
 {
 	u_short minsamplevalue, maxsamplevalue, planarconfig;
 	RGBvalue *Map;
@@ -339,10 +339,10 @@ static int gt(TIFF * tif, int w, int h, u_long * raster)
 	return (e);
 }
 
-u_long
-setorientation(TIFF * tif, u_long h)
+uint32_t
+setorientation(TIFF * tif, uint32_t h)
 {
-	u_long y;
+	uint32_t y;
 
 	TIFFGetFieldDefaulted(tif, TIFFTAG_ORIENTATION, &orientation);
 	switch (orientation) {
@@ -371,7 +371,7 @@ setorientation(TIFF * tif, u_long h)
 
 #if USE_PROTOTYPES
 typedef void (*tileContigRoutine)
-    (u_long*, u_char*, RGBvalue*, u_long, u_long, int, int);
+    (uint32_t*, u_char*, RGBvalue*, uint32_t, uint32_t, int, int);
 static tileContigRoutine pickTileContigCase(RGBvalue*);
 #else
 typedef void (*tileContigRoutine)();
@@ -384,10 +384,10 @@ static tileContigRoutine pickTileContigCase();
  * or
  *	SamplesPerPixel == 1
  */	
-static int gtTileContig(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u_long w)
+static int gtTileContig(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32_t h, uint32_t w)
 {
-	u_long col, row, y;
-	u_long tw, th;
+	uint32_t col, row, y;
+	uint32_t tw, th;
 	u_char *buf;
 	int fromskew, toskew;
 	u_int nrow;
@@ -416,7 +416,7 @@ static int gtTileContig(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u
 				 * Tile is clipped horizontally.  Calculate
 				 * visible portion and skewing factors.
 				 */
-				u_long npix = w - col;
+				uint32_t npix = w - col;
 				fromskew = tw - npix;
 				(*put)(raster + y*w + col, buf, Map,
 				    npix, nrow, fromskew, toskew + fromskew);
@@ -432,7 +432,7 @@ static int gtTileContig(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u
 
 #if USE_PROTOTYPES
 typedef void (*tileSeparateRoutine)
-    (u_long*, u_char*, u_char*, u_char*, RGBvalue*, u_long, u_long, int, int);
+    (uint32_t*, u_char*, u_char*, u_char*, RGBvalue*, uint32_t, uint32_t, int, int);
 static tileSeparateRoutine pickTileSeparateCase(RGBvalue*);
 #else
 typedef void (*tileSeparateRoutine)();
@@ -445,10 +445,10 @@ static tileSeparateRoutine pickTileSeparateCase();
  *	 PlanarConfiguration separated
  * We assume that all such images are RGB.
  */	
-static int gtTileSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u_long w)
+static int gtTileSeparate(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32_t h, uint32_t w)
 {
-	u_long col, row, y;
-	u_long tw, th;
+	uint32_t col, row, y;
+	uint32_t tw, th;
 	u_char *buf;
 	u_char *r, *g, *b;
 	int tilesize;
@@ -486,7 +486,7 @@ static int gtTileSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h,
 				 * Tile is clipped horizontally.  Calculate
 				 * visible portion and skewing factors.
 				 */
-				u_long npix = w - col;
+				uint32_t npix = w - col;
 				fromskew = tw - npix;
 				(*put)(raster + y*w + col, r, g, b, Map,
 				    npix, nrow, fromskew, toskew + fromskew);
@@ -506,13 +506,13 @@ static int gtTileSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h,
  * or
  *	SamplesPerPixel == 1
  */	
-static int gtStripContig(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u_long w)
+static int gtStripContig(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32_t h, uint32_t w)
 {
-	u_long row, y, nrow;
+	uint32_t row, y, nrow;
 	u_char *buf;
 	tileContigRoutine put;
-	u_long rowsperstrip;
-	u_long imagewidth;
+	uint32_t rowsperstrip;
+	uint32_t imagewidth;
 	int scanline;
 	int fromskew, toskew;
 
@@ -548,15 +548,15 @@ static int gtStripContig(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, 
  *	 PlanarConfiguration separated
  * We assume that all such images are RGB.
  */
-static int gtStripSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h, u_long w)
+static int gtStripSeparate(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32_t h, uint32_t w)
 {
 	u_char *buf;
 	u_char *r, *g, *b;
-	u_long row, y, nrow;
+	uint32_t row, y, nrow;
 	int scanline;
 	tileSeparateRoutine put;
-	u_long rowsperstrip;
-	u_long imagewidth;
+	uint32_t rowsperstrip;
+	uint32_t imagewidth;
 	u_int stripsize;
 	int fromskew, toskew;
 
@@ -617,7 +617,7 @@ static int gtStripSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h
 #define	CASE4(x,op)	switch (x) { case 3: op; case 2: op; case 1: op; }
 
 #define	UNROLL8(w, op1, op2) {		\
-	register u_long x;		\
+	register uint32_t x;		\
 	for (x = w; x >= 8; x -= 8) {	\
 		op1;			\
 		REPEAT8(op2);		\
@@ -628,7 +628,7 @@ static int gtStripSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h
 	}				\
 }
 #define	UNROLL4(w, op1, op2) {		\
-	register u_long x;		\
+	register uint32_t x;		\
 	for (x = w; x >= 4; x -= 4) {	\
 		op1;			\
 		REPEAT4(op2);		\
@@ -639,7 +639,7 @@ static int gtStripSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h
 	}				\
 }
 #define	UNROLL2(w, op1, op2) {		\
-	register u_long x;		\
+	register uint32_t x;		\
 	for (x = w; x >= 2; x -= 2) {	\
 		op1;			\
 		REPEAT2(op2);		\
@@ -657,7 +657,7 @@ static int gtStripSeparate(TIFF * tif, u_long * raster, RGBvalue * Map, u_long h
  * 8-bit palette => colormap/RGB
  */
 static void
-put8bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put8bitcmaptile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	while (h-- > 0) {
 		UNROLL8(w,, *cp++ = PALmap[*pp++][0]);
@@ -670,9 +670,9 @@ put8bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, in
  * 4-bit palette => colormap/RGB
  */
 static void
-put4bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put4bitcmaptile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 2;
 	while (h-- > 0) {
@@ -686,9 +686,9 @@ put4bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, in
  * 2-bit palette => colormap/RGB
  */
 static void
-put2bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put2bitcmaptile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 4;
 	while (h-- > 0) {
@@ -702,9 +702,9 @@ put2bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, in
  * 1-bit palette => colormap/RGB
  */
 static void
-put1bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put1bitcmaptile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 8;
 	while (h-- > 0) {
@@ -718,10 +718,10 @@ put1bitcmaptile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, in
  * 8-bit greyscale => colormap/RGB
  */
 static void
-putgreytile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putgreytile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	while (h-- > 0) {
-		register u_long x;
+		register uint32_t x;
 		for (x = w; x-- > 0;)
 			*cp++ = BWmap[*pp++][0];
 		cp += toskew;
@@ -733,9 +733,9 @@ putgreytile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fr
  * 1-bit bilevel => colormap/RGB
  */
 static void
-put1bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put1bitbwtile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 8;
 	while (h-- > 0) {
@@ -749,9 +749,9 @@ put1bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int 
  * 2-bit greyscale => colormap/RGB
  */
 static void
-put2bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put2bitbwtile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 4;
 	while (h-- > 0) {
@@ -765,9 +765,9 @@ put2bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int 
  * 4-bit greyscale => colormap/RGB
  */
 static void
-put4bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+put4bitbwtile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
-	register u_long *bw;
+	register uint32_t *bw;
 
 	fromskew /= 2;
 	while (h-- > 0) {
@@ -781,12 +781,12 @@ put4bitbwtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int 
  * 8-bit packed samples => RGB
  */
 static void
-putRGBcontig8bittile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putRGBcontig8bittile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	fromskew *= samplesperpixel;
 	if (Map) {
 		while (h-- > 0) {
-			register u_long x;
+			register uint32_t x;
 			for (x = w; x-- > 0;) {
 				*cp++ = PACK(Map[pp[0]], Map[pp[1]], Map[pp[2]]);
 				pp += samplesperpixel;
@@ -809,7 +809,7 @@ putRGBcontig8bittile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long 
  * 16-bit packed samples => RGB
  */
 static void
-putRGBcontig16bittile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putRGBcontig16bittile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	register u_short *wp = (u_short *)pp;
 	register u_int x;
@@ -840,12 +840,12 @@ putRGBcontig16bittile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long
  * 8-bit unpacked samples => RGB
  */
 static void
-putRGBseparate8bittile(u_long * cp, u_char * r, u_char * g, u_char * b, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putRGBseparate8bittile(uint32_t * cp, u_char * r, u_char * g, u_char * b, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 
 {
 	if (Map) {
 		while (h-- > 0) {
-			register u_long x;
+			register uint32_t x;
 			for (x = w; x > 0; x--)
 				*cp++ = PACK(Map[*r++], Map[*g++], Map[*b++]);
 			SKEW(r, g, b, fromskew);
@@ -864,12 +864,12 @@ putRGBseparate8bittile(u_long * cp, u_char * r, u_char * g, u_char * b, RGBvalue
  * 16-bit unpacked samples => RGB
  */
 static void
-putRGBseparate16bittile(u_long * cp, u_char * br, u_char * bg, u_char * bb, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putRGBseparate16bittile(uint32_t * cp, u_char * br, u_char * bg, u_char * bb, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	register u_short *r = (u_short *)br;
 	register u_short *g = (u_short *)bg;
 	register u_short *b = (u_short *)bb;
-	register u_long x;
+	register uint32_t x;
 
 	if (Map) {
 		while (h-- > 0) {
@@ -909,7 +909,7 @@ initYCbCrConversion()
 }
 
 static void
-putRGBContigYCbCrClump(u_long * cp, u_char * pp, int cw, int ch, u_long w, int n, int fromskew, int toskew)
+putRGBContigYCbCrClump(uint32_t * cp, u_char * pp, int cw, int ch, uint32_t w, int n, int fromskew, int toskew)
 {
 	float Cb, Cr;
 	int j, k;
@@ -942,11 +942,11 @@ putRGBContigYCbCrClump(u_long * cp, u_char * pp, int cw, int ch, u_long w, int n
  * 8-bit packed YCbCr samples => RGB
  */
 static void
-putcontig8bitYCbCrtile(u_long * cp, u_char * pp, RGBvalue * Map, u_long w, u_long h, int fromskew, int toskew)
+putcontig8bitYCbCrtile(uint32_t * cp, u_char * pp, RGBvalue * Map, uint32_t w, uint32_t h, int fromskew, int toskew)
 {
 	u_int Coff = YCbCrVertSampling * YCbCrHorizSampling;
-	u_long *tp;
-	u_long x;
+	uint32_t *tp;
+	uint32_t x;
 
 	/* XXX adjust fromskew */
 	while (h >= YCbCrVertSampling) {

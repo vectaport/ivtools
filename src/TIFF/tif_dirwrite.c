@@ -47,7 +47,7 @@ int TIFFFlushData1(TIFF *);
 
 #if USE_PROTOTYPES
 static	int TIFFWriteNormalTag(TIFF*, TIFFDirEntry*, TIFFFieldInfo*);
-static	int TIFFSetupShortLong(TIFF *, u_short, TIFFDirEntry *, u_long);
+static	int TIFFSetupShortLong(TIFF *, u_short, TIFFDirEntry *, uint32_t);
 static	int TIFFSetupShortPair(TIFF *, u_short, TIFFDirEntry *);
 static	int TIFFWriteRational(TIFF *,
 	    TIFFDataType, u_short, TIFFDirEntry *, float);
@@ -56,7 +56,7 @@ static	int TIFFWriteShortTable(TIFF *, u_short, TIFFDirEntry *, int, u_short **)
 static	int TIFFWriteShortArray(TIFF *,
 	    TIFFDataType, u_short, TIFFDirEntry *, int, u_short *);
 static	int TIFFWriteLongArray(TIFF *,
-	    TIFFDataType, u_short, TIFFDirEntry *, int, u_long *);
+	    TIFFDataType, u_short, TIFFDirEntry *, int, uint32_t *);
 static	int TIFFWriteRationalArray(TIFF *,
 	    TIFFDataType, u_short, TIFFDirEntry *, int, float *);
 static	int TIFFWriteFloatArray(TIFF *,
@@ -114,7 +114,7 @@ int TIFFWriteDirectory(TIFF * tif)
 	const TIFFFieldInfo *fip;
 	TIFFDirEntry *dir;
 	TIFFDirectory *td;
-	u_long b, fields[sizeof (td->td_fieldsset) / sizeof (u_long)];
+	uint32_t b, fields[sizeof (td->td_fieldsset) / sizeof (uint32_t)];
 
 	if (tif->tif_mode == O_RDONLY)
 		return (1);
@@ -175,7 +175,7 @@ int TIFFWriteDirectory(TIFF * tif)
 	 */
 	if (tif->tif_diroff == 0 && !TIFFLinkDirectory(tif))
 		return (0);
-	dataoff = tif->tif_diroff + sizeof (short) + dirsize + sizeof (long);
+	dataoff = tif->tif_diroff + sizeof (short) + dirsize + sizeof (uint32_t);
 	if (dataoff & 1)
 		dataoff++;
 	(void) lseek(tif->tif_fd, dataoff, L_SET);
@@ -325,7 +325,7 @@ int TIFFWriteDirectory(TIFF * tif)
 		TIFFError(tif->tif_name, "Error writing directory contents");
 		goto bad;
 	}
-	if (!WriteOK(tif->tif_fd, &tif->tif_nextdiroff, sizeof (long))) {
+	if (!WriteOK(tif->tif_fd, &tif->tif_nextdiroff, sizeof (uint32_t))) {
 		TIFFError(tif->tif_name, "Error writing directory link");
 		goto bad;
 	}
@@ -385,7 +385,7 @@ int DECLARE3(TIFFWriteNormalTag,
 	case TIFF_LONG:
 	case TIFF_SLONG:
 		if (wc > 1) {
-			u_long *lp;
+			uint32_t *lp;
 			if (wc == (u_short) TIFF_VARIABLE) {
 				_TIFFgetfield(td, fip->field_tag, &wc, &lp);
 				dir->tdir_count = wc;
@@ -430,8 +430,7 @@ int DECLARE3(TIFFWriteNormalTag,
 			float fv;
 			_TIFFgetfield(td, fip->field_tag, &fv);
 			TIFFCvtNativeToIEEEFloat(tif, 1, &fv);
-			/* XXX assumes sizeof (long) == sizeof (float) */
-			dir->tdir_offset = *(u_long *)&fv;	/* XXX */
+			dir->tdir_offset = *(uint32_t *)&fv;	/* XXX */
 		}
 		break;
 	case TIFF_ASCII: {
@@ -454,7 +453,7 @@ int DECLARE3(TIFFWriteNormalTag,
  */
 static
 int DECLARE4(TIFFSetupShortLong,
-    TIFF*, tif, u_short, tag, TIFFDirEntry*, dir, u_long, v)
+    TIFF*, tif, u_short, tag, TIFFDirEntry*, dir, uint32_t, v)
 {
 	dir->tdir_tag = tag;
 	dir->tdir_count = 1;
@@ -478,7 +477,7 @@ static
 int DECLARE5(TIFFWriteRational,
     TIFF*, tif, TIFFDataType, type, u_short, tag, TIFFDirEntry*, dir, float, v)
 {
-	u_long t[2];
+	uint32_t t[2];
 
 	dir->tdir_tag = tag;
 	dir->tdir_type = (short)type;
@@ -536,7 +535,7 @@ static
 int DECLARE5(TIFFWriteShortTable,
     TIFF*, tif, u_short, tag, TIFFDirEntry*, dir, int, n, u_short**, table)
 {
-	u_long off;
+	uint32_t off;
 	int i;
 
 	dir->tdir_tag = tag;
@@ -603,7 +602,7 @@ int DECLARE6(TIFFWriteShortArray, TIFF*, tif,
  */
 static
 int DECLARE6(TIFFWriteLongArray, TIFF*, tif,
-    TIFFDataType, type, u_short, tag, TIFFDirEntry*, dir, int, n, u_long*, v)
+    TIFFDataType, type, u_short, tag, TIFFDirEntry*, dir, int, n, uint32_t*, v)
 {
 	dir->tdir_tag = tag;
 	dir->tdir_type = (short)type;
@@ -624,12 +623,12 @@ int DECLARE6(TIFFWriteRationalArray, TIFF*, tif,
     TIFFDataType, type, u_short, tag, TIFFDirEntry*, dir, int, n, float*, v)
 {
 	int i, status;
-	u_long *t;
+	uint32_t *t;
 
 	dir->tdir_tag = tag;
 	dir->tdir_type = (short)type;
 	dir->tdir_count = n;
-	t = (u_long *)malloc(2*n * sizeof (long));
+	t = (uint32_t *)malloc(2*n * sizeof (uint32_t));
 	for (i = 0; i < n; i++) {
 		/* need algorithm to convert ... XXX */
 		t[2*i+0] = v[i]*10000.0 + 0.5;
@@ -649,7 +648,7 @@ int DECLARE6(TIFFWriteFloatArray, TIFF *, tif,
 	dir->tdir_count = n;
 	TIFFCvtNativeToIEEEFloat(tif, n, v);
 	if (n == 1) {
-		dir->tdir_offset = *(u_long *)&v[0];
+		dir->tdir_offset = *(uint32_t *)&v[0];
 		return (1);
 	} else
 		return (TIFFWriteData(tif, dir, (char *)v));
@@ -665,7 +664,7 @@ int DECLARE2(TIFFWriteJPEGQTables, TIFF*, tif, TIFFDirEntry*, dir)
 {
 	TIFFDirectory *td = &tif->tif_dir;
 	TIFFDirEntry tdir;
-	u_long off[4];
+	uint32_t off[4];
 	int i;
 
 	tdir.tdir_tag = TIFFTAG_JPEGQTABLES;	/* for diagnostics */
@@ -690,7 +689,7 @@ int DECLARE4(TIFFWriteJPEGCTables,
 {
 	TIFFDirectory *td = &tif->tif_dir;
 	TIFFDirEntry tdir;
-	u_long off[4];
+	uint32_t off[4];
 	int i, j, ncodes;
 
 	tdir.tdir_tag = tag;		/* for diagnostics */
@@ -714,7 +713,7 @@ int DECLARE2(TIFFWriteTransferFunction, TIFF*, tif, TIFFDirEntry*, dir)
 {
 	TIFFDirectory *td = &tif->tif_dir;
 	int j, ncols;
-	u_long n;
+	uint32_t n;
 	u_short **tf = td->td_transferfunction;
 
 	/*
@@ -759,7 +758,7 @@ static int TIFFLinkDirectory(TIFF * tif)
 {
 	static char module[] = "TIFFLinkDirectory";
 	u_short dircount;
-	long nextdir;
+	uint32_t nextdir;
 
 	tif->tif_diroff = (lseek(tif->tif_fd, 0L, L_XTND)+1) &~ 1L;
 	if (tif->tif_header.tiff_diroff == 0) {
@@ -793,7 +792,7 @@ static int TIFFLinkDirectory(TIFF * tif)
 			return (0);
 		}
 		if (tif->tif_flags & TIFF_SWAB)
-			TIFFSwabLong((u_long *)&nextdir);
+			TIFFSwabLong(&nextdir);
 	} while (nextdir != 0);
 	(void) lseek(tif->tif_fd, -sizeof (nextdir), L_INCR);
 	if (!WriteOK(tif->tif_fd, &tif->tif_diroff, sizeof (tif->tif_diroff))) {

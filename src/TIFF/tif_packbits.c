@@ -64,7 +64,7 @@ PackBitsPreEncode(TIFF * tif)
 	 * Calculate the scanline/tile-width size in bytes.
 	 */
 	if (isTiled(tif))
-		tif->tif_data = (char *) TIFFTileRowSize(tif);
+		tif->tif_data = (char *) (unsigned long) TIFFTileRowSize(tif);
 	else
 	        tif->tif_data = (char *) (unsigned long) TIFFScanlineSize(tif);
 	return (1);
@@ -234,14 +234,22 @@ PackBitsDecode(TIFF * tif, u_char * op, int occ, u_int s)
 			cc--;
 			if (n == -128)	/* nop */
 				continue;
+			if (cc-- <= 0)		/* corrupt: data is cut short */
+				break;
 			n = -n + 1;
+			if (n > occ)		/* corrupt: run is too long */
+				n = occ;
 			occ -= n;
 			for (b = *bp++; n-- > 0;)
 				*op++ = b;
 		} else {		/* copy next n+1 bytes literally */
-			bcopy(bp, op, ++n);
+			if (++n > cc - 1)	/* corrupt: data is cut short */
+				break;
+			if (n > occ)		/* corrupt: run is too long */
+				n = occ;
+			bcopy(bp, op, n);
 			op += n; occ -= n;
-			bp += n; cc -= n;
+			bp += n; cc -= n + 1;
 		}
 	}
 	tif->tif_rawcp = bp;

@@ -78,13 +78,13 @@ DumpModeEncode(register TIFF * tif, u_char * pp, int cc, u_int s)
 		if (tif->tif_flags & TIFF_SWAB) {
 			switch (tif->tif_dir.td_bitspersample) {
 			case 16:
-				assert((n & 3) == 0);
+				assert((n & 1) == 0);
 				TIFFSwabArrayOfShort((u_short *)tif->tif_rawcp,
 				    n/2);
 				break;
 			case 32:
-				assert((n & 15) == 0);
-				TIFFSwabArrayOfLong((u_long *)tif->tif_rawcp,
+				assert((n & 3) == 0);
+				TIFFSwabArrayOfLong((uint32_t *)tif->tif_rawcp,
 				    n/4);
 				break;
 			}
@@ -121,12 +121,12 @@ DumpModeDecode(register TIFF * tif, u_char * buf, int cc, u_int s)
 	if (tif->tif_flags & TIFF_SWAB) {
 		switch (tif->tif_dir.td_bitspersample) {
 		case 16:
-			assert((cc & 3) == 0);
+			assert((cc & 1) == 0);
 			TIFFSwabArrayOfShort((u_short *)buf, cc/2);
 			break;
 		case 32:
-			assert((cc & 15) == 0);
-			TIFFSwabArrayOfLong((u_long *)buf, cc/4);
+			assert((cc & 3) == 0);
+			TIFFSwabArrayOfLong((uint32_t *)buf, cc/4);
 			break;
 		}
 	}

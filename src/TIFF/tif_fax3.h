@@ -41,8 +41,8 @@ typedef struct {
 	short	data;			/* current i/o byte */
 	short	bit;			/* current i/o bit in byte */
 	short	white;			/* value of the color ``white'' */
-	u_long	rowbytes;		/* XXX maybe should be a long? */
-	u_long	rowpixels;		/* XXX maybe should be a long? */
+	uint32_t	rowbytes;		/* XXX maybe should be a long? */
+	uint32_t	rowpixels;		/* XXX maybe should be a long? */
 	enum { 				/* decoding/encoding mode */
 	    G3_1D,			/* basic 1-d mode */
 	    G3_2D			/* optional 2-d mode */

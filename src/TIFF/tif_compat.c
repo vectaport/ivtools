@@ -99,7 +99,7 @@ TIFFMapFileContents(int fd, char ** pbase, long * psize)
 	struct FAB fab;
 	unsigned short channel;
 	void *inadr[2], *retadr[2];
-	unsigned long status;
+	uint32_t status;
 	long size;
 	
 	if (no_mapped >= MAX_MAPPED)

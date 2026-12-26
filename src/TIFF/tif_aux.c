@@ -66,7 +66,7 @@ int TIFFVGetFieldDefaulted(TIFF* tif, int tag, va_list ap)
 		*va_arg(ap, u_short *) = td->td_samplesperpixel;
 		return (1);
 	case TIFFTAG_ROWSPERSTRIP:
-		*va_arg(ap, u_long *) = td->td_rowsperstrip;
+		*va_arg(ap, uint32_t *) = td->td_rowsperstrip;
 		return (1);
 	case TIFFTAG_MINSAMPLEVALUE:
 		*va_arg(ap, u_short *) = td->td_minsamplevalue;
@@ -78,7 +78,7 @@ int TIFFVGetFieldDefaulted(TIFF* tif, int tag, va_list ap)
 		*va_arg(ap, u_short *) = td->td_planarconfig;
 		return (1);
 	case TIFFTAG_GROUP4OPTIONS:
-		*va_arg(ap, u_long *) = td->td_group4options;
+		*va_arg(ap, uint32_t *) = td->td_group4options;
 		return (1);
 	case TIFFTAG_RESOLUTIONUNIT:
 		*va_arg(ap, u_short *) = td->td_resolutionunit;
@@ -96,7 +96,7 @@ int TIFFVGetFieldDefaulted(TIFF* tif, int tag, va_list ap)
 		return (1);
 #endif
 	case TIFFTAG_TILEDEPTH:
-		*va_arg(ap, u_long *) = td->td_tiledepth;
+		*va_arg(ap, uint32_t *) = td->td_tiledepth;
 		return (1);
 	case TIFFTAG_DATATYPE:
 		*va_arg(ap, u_short *) = td->td_sampleformat-1;

@@ -47,14 +47,14 @@ extern ssize_t read(int fildes, void *buf, size_t nbyte);
 #if USE_PROTOTYPES
 static	int EstimateStripByteCounts(TIFF *, TIFFDirEntry *, u_int);
 static	int MissingRequired(TIFF *, char *);
-static	int CheckDirCount(TIFF *, TIFFDirEntry *, u_long);
+static	int CheckDirCount(TIFF *, TIFFDirEntry *, uint32_t);
 static	int TIFFFetchData(TIFF *, TIFFDirEntry *, char *);
 static	int TIFFFetchString(TIFF *, TIFFDirEntry *, char *);
 static	float TIFFFetchRational(TIFF *, TIFFDirEntry *);
 static	int TIFFFetchNormalTag(TIFF *, TIFFDirEntry *);
 static	int TIFFFetchPerSampleShorts(TIFF *, TIFFDirEntry *, long *);
 static	int TIFFFetchShortArray(TIFF *, TIFFDirEntry *, u_short []);
-static	int TIFFFetchStripThing(TIFF *, TIFFDirEntry *, long, u_long **);
+static	int TIFFFetchStripThing(TIFF *, TIFFDirEntry *, long, uint32_t **);
 static	int TIFFFetchRefBlackWhite(TIFF *, TIFFDirEntry *);
 static	int TIFFFetchJPEGQTables(TIFF *, TIFFDirEntry *);
 static	int TIFFFetchJPEGCTables(TIFF *, TIFFDirEntry *, u_char ***);
@@ -140,7 +140,7 @@ int TIFFReadDirectory(TIFF * tif)
 		/*
 		 * Read offset to next directory for sequential scans.
 		 */
-		if (!ReadOK(tif->tif_fd, &tif->tif_nextdiroff, sizeof (long)))
+		if (!ReadOK(tif->tif_fd, &tif->tif_nextdiroff, sizeof (uint32_t)))
 			tif->tif_nextdiroff = 0;
 #ifdef MMAP_SUPPORT
 	} else {
@@ -166,15 +166,15 @@ int TIFFReadDirectory(TIFF * tif)
 			bcopy(tif->tif_base + off, dir,
 			    dircount*sizeof (TIFFDirEntry));
 		off += dircount* sizeof (TIFFDirEntry);
-		if (off + sizeof (long) < tif->tif_size)
+		if (off + sizeof (uint32_t) < tif->tif_size)
 			bcopy(tif->tif_base + off, &tif->tif_nextdiroff,
-			    sizeof (long));
+			    sizeof (uint32_t));
 		else
 			tif->tif_nextdiroff = 0;
 #endif
 	}
 	if (tif->tif_flags & TIFF_SWAB)
-		TIFFSwabLong((u_long *)&tif->tif_nextdiroff);
+		TIFFSwabLong(&tif->tif_nextdiroff);
 
 	tif->tif_flags &= ~TIFF_BEENWRITING;	/* reset before new dir */
 	/*
@@ -252,9 +252,9 @@ int TIFFReadDirectory(TIFF * tif)
 		 * Check count if known in advance.
 		 */
 		if (fip->field_readcount != TIFF_VARIABLE) {
-			u_long expected = (fip->field_readcount == TIFF_SPP) ?
-			    (u_long) td->td_samplesperpixel :
-			    (u_long) fip->field_readcount;
+			uint32_t expected = (fip->field_readcount == TIFF_SPP) ?
+			    (uint32_t) td->td_samplesperpixel :
+			    (uint32_t) fip->field_readcount;
 			if (!CheckDirCount(tif, dp, expected))
 				goto ignore;
 		}
@@ -532,18 +532,18 @@ int EstimateStripByteCounts(TIFF * tif, TIFFDirEntry * dir, u_int dircount)
 	register TIFFDirectory *td = &tif->tif_dir;
 	register int n;
 
-	td->td_stripbytecount = (u_long *)
-	    CheckMalloc(tif, sizeof (u_long), "for \"StripByteCounts\" array");
+	td->td_stripbytecount = (uint32_t *)
+	    CheckMalloc(tif, sizeof (uint32_t), "for \"StripByteCounts\" array");
 	if (td->td_compression != COMPRESSION_NONE) {
-		u_long space = sizeof (TIFFHeader)
+		uint32_t space = sizeof (TIFFHeader)
 		    + sizeof (short)
 		    + (dircount * sizeof (TIFFDirEntry))
-		    + sizeof (long);
+		    + sizeof (uint32_t);
 		long filesize = TIFFGetFileSize(tif->tif_fd);
 		/* calculate amount of space used by indirect values */
 		for (dp = dir, n = dircount; n > 0; n--, dp++) {
 			int cc = dp->tdir_count * tiffDataWidth[dp->tdir_type];
-			if (cc > sizeof (long))
+			if (cc > sizeof (uint32_t))
 				space += cc;
 		}
 		td->td_stripbytecount[0] = filesize - space;
@@ -558,7 +558,7 @@ int EstimateStripByteCounts(TIFF * tif, TIFFDirEntry * dir, u_int dircount)
 			td->td_stripbytecount[0] =
 			    filesize - td->td_stripoffset[0];
 	} else {
-		u_long rowbytes = howmany(td->td_bitspersample *
+		uint32_t rowbytes = howmany(td->td_bitspersample *
 		    td->td_samplesperpixel * td->td_imagewidth, 8);
 		td->td_stripbytecount[0] = td->td_imagelength * rowbytes;
 	}
@@ -583,11 +583,11 @@ int MissingRequired(TIFF * tif, char * tagname)
  * there is a mismatch.
  */
 static
-int CheckDirCount(TIFF * tif, TIFFDirEntry * dir, u_long count)
+int CheckDirCount(TIFF * tif, TIFFDirEntry * dir, uint32_t count)
 {
 	if (count != dir->tdir_count) {
 		TIFFWarning(tif->tif_name,
-	"incorrect count for field \"%s\" (%lu, expecting %lu); tag ignored",
+	"incorrect count for field \"%s\" (%u, expecting %u); tag ignored",
 		    TIFFFieldWithTag(dir->tdir_tag)->field_name,
 		    dir->tdir_count, count);
 		return (0);
@@ -626,11 +626,11 @@ int TIFFFetchData(TIFF * tif, TIFFDirEntry * dir, char * cp)
 		case TIFF_LONG:
 		case TIFF_SLONG:
 		case TIFF_FLOAT:
-			TIFFSwabArrayOfLong((u_long *)cp, dir->tdir_count);
+			TIFFSwabArrayOfLong((uint32_t *)cp, dir->tdir_count);
 			break;
 		case TIFF_RATIONAL:
 		case TIFF_SRATIONAL:
-			TIFFSwabArrayOfLong((u_long *)cp, 2*dir->tdir_count);
+			TIFFSwabArrayOfLong((uint32_t *)cp, 2*dir->tdir_count);
 			break;
 		}
 	}
@@ -648,7 +648,7 @@ static
 int TIFFFetchString(TIFF * tif, TIFFDirEntry * dir, char * cp)
 {
 	if ((dir->tdir_count <= 4)) {
-		u_long l = dir->tdir_offset;
+		uint32_t l = dir->tdir_offset;
 		if (tif->tif_flags & TIFF_SWAB)
 			TIFFSwabLong(&l);
 		bcopy(&l, cp, dir->tdir_count);
@@ -661,18 +661,18 @@ int TIFFFetchString(TIFF * tif, TIFFDirEntry * dir, char * cp)
  * Convert numerator+denominator to float.
  */
 static int
-cvtRational(TIFF * tif, TIFFDirEntry * dir, u_long num, u_long denom, float * rv)
+cvtRational(TIFF * tif, TIFFDirEntry * dir, uint32_t num, uint32_t denom, float * rv)
 {
 	if (denom == 0) {
 		TIFFError(tif->tif_name,
-		    "%s: Rational with zero denominator (num = %lu)",
+		    "%s: Rational with zero denominator (num = %u)",
 		    TIFFFieldWithTag(dir->tdir_tag)->field_name, num);
 		return (0);
 	} else {
 		if (dir->tdir_type == TIFF_RATIONAL)
 			*rv = ((float)num / (float)denom);
 		else
-			*rv = ((float)(long)num / (float)(long)denom);
+			*rv = ((float)(int32_t)num / (float)(int32_t)denom);
 		return (1);
 	}
 }
@@ -685,7 +685,7 @@ cvtRational(TIFF * tif, TIFFDirEntry * dir, u_long num, u_long denom, float * rv
 static float
 TIFFFetchRational(TIFF * tif, TIFFDirEntry * dir)
 {
-	u_long l[2];
+	uint32_t l[2];
 	float v;
 
 	return (!TIFFFetchData(tif, dir, (char *)l) ||
@@ -761,7 +761,7 @@ static int TIFFFetchShortArray(TIFF *tif, TIFFDirEntry *dir, u_short v[])
 /*
  * Fetch an array of LONG or SLONG values.
  */
-static int TIFFFetchLongArray(TIFF *tif, TIFFDirEntry *dir, u_long v[])
+static int TIFFFetchLongArray(TIFF *tif, TIFFDirEntry *dir, uint32_t v[])
 {
 	if (dir->tdir_count == 1) {
 		v[0] = dir->tdir_offset;
@@ -776,14 +776,14 @@ static int TIFFFetchLongArray(TIFF *tif, TIFFDirEntry *dir, u_long v[])
 static int TIFFFetchRationalArray(TIFF *tif, TIFFDirEntry *dir, float v[])
 {
 	int ok = 0;
-	u_long *l;
+	uint32_t *l;
 
-	l = (u_long *)CheckMalloc(tif,
+	l = (uint32_t *)CheckMalloc(tif,
 	    dir->tdir_count*tiffDataWidth[dir->tdir_type],
 	    "to fetch array of rationals");
 	if (l) {
 		if (TIFFFetchData(tif, dir, (char *)l)) {
-			u_long i;
+			uint32_t i;
 			for (i = 0; i < dir->tdir_count; i++) {
 				ok = cvtRational(tif, dir,
 				    l[2*i+0], l[2*i+1], &v[i]);
@@ -839,8 +839,8 @@ int TIFFFetchNormalTag(TIFF * tif, TIFFDirEntry * dp)
 		case TIFF_LONG:
 		case TIFF_SLONG:
 			cp = CheckMalloc(tif,
-			    dp->tdir_count * sizeof (u_long), mesg);
-			ok = cp && TIFFFetchLongArray(tif, dp, (u_long *)cp);
+			    dp->tdir_count * sizeof (uint32_t), mesg);
+			ok = cp && TIFFFetchLongArray(tif, dp, (uint32_t *)cp);
 			break;
 		case TIFF_RATIONAL:
 		case TIFF_SRATIONAL:
@@ -879,7 +879,7 @@ int TIFFFetchNormalTag(TIFF * tif, TIFFDirEntry * dp)
 			break;
 		case TIFF_LONG:
 		case TIFF_SLONG:
-			ok = TIFFSetField(tif, dp->tdir_tag, (u_long)
+			ok = TIFFSetField(tif, dp->tdir_tag, (uint32_t)
 		  TIFFExtractData(tif, dp->tdir_type, dp->tdir_offset));
 			break;
 		case TIFF_RATIONAL:
@@ -913,7 +913,7 @@ int TIFFFetchPerSampleShorts(TIFF * tif, TIFFDirEntry * dir, long * pl)
 	u_short v[4];
 	int samples = tif->tif_dir.td_samplesperpixel;
 
-	if (CheckDirCount(tif, dir, (u_long)samples) &&
+	if (CheckDirCount(tif, dir, (uint32_t)samples) &&
 	    TIFFFetchShortArray(tif, dir, v)) {
 		int i;
 		for (i = 1; i < samples; i++)
@@ -935,9 +935,9 @@ int TIFFFetchPerSampleShorts(TIFF * tif, TIFFDirEntry * dir, long * pl)
  * in fact it's also used for tiles.
  */
 static
-int TIFFFetchStripThing(TIFF * tif, TIFFDirEntry * dir, long nstrips, u_long ** lpp)
+int TIFFFetchStripThing(TIFF * tif, TIFFDirEntry * dir, long nstrips, uint32_t ** lpp)
 {
-	register u_long *lp;
+	register uint32_t *lp;
 	int status;
 
 	if (!CheckDirCount(tif, dir, nstrips))
@@ -946,8 +946,8 @@ int TIFFFetchStripThing(TIFF * tif, TIFFDirEntry * dir, long nstrips, u_long ** 
 	 * Allocate space for strip information.
 	 */
 	if (*lpp == NULL &&
-	    (*lpp = (u_long *)CheckMalloc(tif,
-	      nstrips * sizeof (u_long), "for strip array")) == NULL)
+	    (*lpp = (uint32_t *)CheckMalloc(tif,
+	      nstrips * sizeof (uint32_t), "for strip array")) == NULL)
 		return (0);
 	lp = *lpp;
 	if (dir->tdir_type == (int)TIFF_SHORT) {
@@ -984,14 +984,14 @@ int TIFFFetchRefBlackWhite(TIFF * tif, TIFFDirEntry * dir)
 	/*
 	 * Handle LONG's for backward compatibility.
 	 */
-	cp = CheckMalloc(tif, dir->tdir_count * sizeof (u_long), mesg);
-	if ((ok = (cp && TIFFFetchLongArray(tif, dir, (u_long *)cp)))) {
+	cp = CheckMalloc(tif, dir->tdir_count * sizeof (uint32_t), mesg);
+	if ((ok = (cp && TIFFFetchLongArray(tif, dir, (uint32_t *)cp)))) {
 		float *fp = (float *)
 		    CheckMalloc(tif, dir->tdir_count * sizeof (float), mesg);
 		if ((ok = (fp != NULL))) {
 			int i;
 			for (i = 0; i < dir->tdir_count; i++)
-				fp[i] = (float)((u_long *)cp)[i];
+				fp[i] = (float)((uint32_t *)cp)[i];
 			ok = TIFFSetField(tif, dir->tdir_tag, fp);
 			free((char *)fp);
 		}
@@ -1013,7 +1013,7 @@ static
 int TIFFFetchJPEGQTables(TIFF * tif, TIFFDirEntry * dir)
 {
 	TIFFDirectory *td = &tif->tif_dir;
-	long off[4];
+	uint32_t off[4];
 	int i, j;
 	TIFFDirEntry tdir;
 	char *qmat;
@@ -1055,7 +1055,7 @@ int TIFFFetchJPEGQTables(TIFF * tif, TIFFDirEntry * dir)
 static
 int TIFFFetchJPEGCTables(TIFF * tif, TIFFDirEntry * dir, u_char *** ptab)
 {
-	long off[4];
+	uint32_t off[4];
 	int i, j, ncodes;
 	TIFFDirEntry tdir;
 	char *tab;
