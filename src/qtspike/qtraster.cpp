@@ -87,6 +87,13 @@ void Raster::poke_pixel(unsigned long x, unsigned long y, unsigned long pixel) {
     rep()->modified_ = true;
 }
 
+unsigned long Raster::peek_pixel(unsigned long x, unsigned long y) const {
+    const QImage& m = rep()->image_;
+    int row = m.height() - 1 - int(y);
+    return m.valid(int(x), row) ? m.pixel(int(x), row) : 0;
+}
+
+void Raster::freeze() { flush(); }
 void Raster::flush() const { rep()->modified_ = false; }
 void Raster::flushrect(IntCoord, IntCoord, IntCoord, IntCoord) const {
     rep()->modified_ = false;

@@ -56,45 +56,6 @@ protected:
     );
 };
 
-/*
- * Per-display shared painter information.
- */
-
-#include <OS/table2.h>
-#include <OS/list.h>
-#include <IV-X11/xfont.h>
-
-class Bitmap;
-class RasterRep;
-
-declareTable2(BitmapTable,XFont,int,Bitmap*)
-declareTable2(RasterTable,const Raster*,int,RasterRep*)
-
-class PainterDpyInfoList;
-
-class PainterDpyInfo {
-public:
-    Display* display_;
-    BitmapTable* btable_;
-    BitmapTable* txtable_;
-    RasterTable* tx_rasters_;
-    static PainterDpyInfoList* info_list_;
-
-    enum { TxFontsDefault, TxFontsOff, TxFontsOn, TxFontsCache } txfonts;
-    enum {
-	TxImagesDefault, TxImagesAuto, TxImagesDest, TxImagesSource
-    } tximages;
-
-    static PainterDpyInfo* find(Display*);
-
-    int tx_key(const Transformer&, Coord x, Coord y);
-
-    Bitmap* get_char_bitmap(const Font*, int c, int k, const Transformer&);
-    RasterRep* tx_raster(const Raster*, const Transformer&);
-};
-
-declarePtrList(PainterDpyInfoList,PainterDpyInfo);
-
 #endif
 
 

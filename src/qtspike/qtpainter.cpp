@@ -509,3 +509,36 @@ void Painter::Copy(
     }
     p->drawImage(dx, dy, from);
 }
+
+/* QRegion fills a polygon by X's region code, so both backends clip a raster
+ * to the same pixels */
+static QRegion polygon_region(Canvas* c, const PainterRep* r, IntCoord x[], IntCoord y[], int n) {
+    QRect clip = r->clipped ? r->clip : QRect(0, 0, c->pwidth(), c->pheight());
+    return QRegion(polygon(n, x, y), Qt::OddEvenFill).intersected(clip);
+}
+
+void Painter::RasterBounds(
+    Canvas* c, IntCoord x[], IntCoord y[], int n,
+    IntCoord& left, IntCoord& top, IntCoord& width, IntCoord& height
+) {
+    QRect box = polygon_region(c, rep, x, y, n).boundingRect();
+    left = box.x();
+    top = box.y();
+    width = box.width();
+    height = box.height();
+}
+
+void Painter::RasterCopy(
+    Canvas* c, const Raster* r, IntCoord left, IntCoord top, float alpha,
+    IntCoord x[], IntCoord y[], int n,
+    IntCoord clipx[], IntCoord clipy[], int clipn
+) {
+    if (c == nil || r == nil) return;
+    QRegion area = polygon_region(c, rep, x, y, n);
+    if (clipn > 0) area &= polygon_region(c, rep, clipx, clipy, clipn);
+    Surface p(c, rep);
+    if (!p.ok() || area.isEmpty()) return;
+    p->setClipRegion(area, Qt::IntersectClip);
+    p->setOpacity(alpha);
+    p->drawImage(left, top, r->rep()->image_);
+}

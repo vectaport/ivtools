@@ -82,6 +82,11 @@ public:
     // whether pixels have changed since the last flush.
     void poke_pixel(unsigned long x, unsigned long y, unsigned long pixel);
     // set a pixel to a value from Display::find_pixel or alloc_cells.
+    unsigned long peek_pixel(unsigned long x, unsigned long y) const;
+    // value of a pixel, to store with poke_pixel.
+    void freeze();
+    // flush, then keep only what drawing needs, for a raster that is done
+    // changing; peek_pixel still works, at the cost of reading it back.
 protected:
     Raster(RasterRep*);
     Raster(unsigned long width, unsigned long height, boolean allocate);

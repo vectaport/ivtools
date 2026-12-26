@@ -37,7 +37,7 @@ Unidraw's `Painter` does not. It is the InterViews 2.6 class, implemented
 in `src/IV-2_6/xpainter.c`: it takes a `Canvas*` for its target, but draws
 with its own Xlib GCs directly onto `CanvasRep::xdrawable_` rather than
 through `Canvas::fill_rect()`, `line()` and the rest. OverlayUnidraw's
-`OverlayPainter` subclasses it and adds more direct Xlib of its own. So
+`OverlayPainter` subclasses it to draw images. So
 Unidraw's drawing needs a Qt-backed `Painter` beside the Qt-backed
 `CanvasRep` — section 4 inventories what that involves.
 
@@ -319,25 +319,19 @@ Both are Stanford layers: they get new backend implementations alongside
 the X11 ones, not reshaping. Everything below is ivtools' own code, where
 root-cause fixing applies.
 
-The leaks fall into five kinds, listed hardest first. B, C, D and E
-are sealed; of A, the painter remains.
+The leaks fell into five kinds, listed hardest first. All five are
+sealed.
 
 ### A. Rasters and the painter
-
-| File | X11 use |
-|---|---|
-| `OverlayUnidraw/ovpainter.c` | About 54 Xlib calls, all raster-related: an `XImage` cache keyed by transform, `XGetImage`/`XPutImage` pixel loops for scaled or rotated raster drawing, region clipping (`XPolygonRegion`, `XIntersectRegion`), stencil pixmaps. Concentrated in `OverlayPainter::DoRasterRect` and its helpers. |
-| `OverlayUnidraw/ovpainter.h` | Includes a private header for types only, which goes away with the rest. |
-
-Fix: a "draw this raster with this transform and clip" call with one X11
-implementation, so a Qt one can sit on `QPainter`.
 
 Rasters are sealed. `OverlayRaster` and `GrayRaster` use only public calls:
 
 - `Raster` can put off getting memory for its pixels (`allocate()`,
   `allocated()`), take a new size (`reset()`), report and set whether pixels
   have changed since the last flush (`modified()`), and store a pixel value
-  directly (`poke_pixel()`).
+  directly (`poke_pixel()`) and read it back (`peek_pixel()`). `freeze()`
+  drops the client's copy of the pixels of one that is done changing: on X a
+  raster can hold a shared memory segment, and macOS allows 32 in all.
 - `Display` gives the pixel value of a color (`find_pixel()`) and, on a
   display with a writable colormap, cells to put colors in (`alloc_cells()`,
   `store_cell()`). `alloc_cells()` is false on a display with fixed colors,
@@ -345,6 +339,21 @@ Rasters are sealed. `OverlayRaster` and `GrayRaster` use only public calls:
 
 `gray_init()` and `color_init()` still decide what goes in the cells, so
 8-bit PseudoColor displays keep their gray and color ramps.
+
+The painter is sealed. `OverlayPainter` works out a scaled or rotated
+picture pixel by pixel, in a `Raster` of its own that it caches by
+transform. The backend only puts a finished picture on the canvas, through
+two methods of the 2.6 `Painter`:
+
+- `RasterCopy()` copies a raster, untransformed, where the image's outline,
+  the painter's clip rectangle and any clip polygon overlap, blending it if
+  it is translucent;
+- `RasterBounds()` gives the box around the part of the outline that shows,
+  so that a hugely magnified image is worked out only there.
+
+Both backends clip to the same pixels, since `QRegion` fills a polygon with
+X's region code. The scaling and rotating loops are shared, so those match
+too.
 
 Pattern fills are sealed. `Color(const Color&, const Pattern&)` is a color
 painted only where the pattern's bits are set, which the Pattern menu in
@@ -466,10 +475,9 @@ push.** The Qt `Raster` and `Bitmap` exist, and the 2.6 `Painter` and
 - **The pixel store is a `QImage`** in `Format_RGB32`, owned by the raster.
   Pixel access is direct memory, with no `XGetImage` round trip to cache
   against.
-- **`QPainter::drawImage()` replaces `ovpainter.c`'s per-pixel loops.**
-  With a transform and a clip path, it does the scaled and rotated drawing
-  those loops do, and its polygon clipping replaces
-  `XPolygonRegion`/`XIntersectRegion`.
+- **The per-pixel loops stay in `ovpainter.c`,** working on `Raster`s, so
+  scaled and rotated images have the same pixels on both. `QPainter` does
+  the last step, the clipped copy.
 - **`flush()`/`flushrect()` become damage** on the canvas that shows the
   raster, with no server pixmap to update.
 - **The PseudoColor colormap code has no Qt counterpart:** `alloc_cells()`
@@ -478,8 +486,7 @@ push.** The Qt `Raster` and `Bitmap` exist, and the 2.6 `Painter` and
 So A's interface wants three things from each backend:
 
 - an image it can read and write;
-- a "draw this raster with this transform and clip" call, the one still to
-  come;
+- a "copy this raster with this clip" call;
 - a "this rectangle changed" call.
 
 ### Outside the port
@@ -491,7 +498,7 @@ So A's interface wants three things from each backend:
 
 1. C, D and E: done.
 2. B, the public `Canvas` additions: done.
-3. A: pattern fills and rasters are done; what is left is `OverlayPainter`, where most of the effort and risk sits.
+3. A, pattern fills, rasters and `OverlayPainter`: done.
 4. idraw, which links nothing above UniIdraw and so doesn't wait for A: runs on Qt.
 5. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
    for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.

@@ -267,6 +267,47 @@ int canvas_test() {
         c.pop_transform();
         check(dots(58, 10, 2, 3) == ".#/.#/##/", "a rotated raster turns with the canvas");
         c.finish_repair();
+
+        /* a 6 by 6 raster, its canvas position and clips counted from the top */
+        Raster* sq = new Raster(6, 6);
+        Resource::ref(sq);
+        for (int x = 0; x < 6; ++x) for (int y = 0; y < 6; ++y) sq->poke(x, y, 1, 0, 0, 1);
+        sq->freeze();
+        check(!sq->modified() && sq->peek_pixel(5, 5) == 0xffff0000ul, "a frozen raster can still be read");
+        Painter* p = new Painter;
+        Resource::ref(p);
+        IntCoord ax[] = {100, 106, 106, 100}, ay[] = {50, 50, 56, 56};
+        IntCoord tx[] = {100, 104, 100}, ty[] = {50, 50, 54};
+        IntCoord bl, bt, bw, bh;
+        const int row = H - 1 - 50;
+        auto clear = [&]() { c.damage_all(); c.start_repair(); c.fill_rect(0, 0, W, H, white); c.finish_repair(); };
+        p->RasterBounds(&c, ax, ay, 4, bl, bt, bw, bh);
+        check(bl == 100 && bt == 50 && bw == 6 && bh == 6, "a polygon's bounds are its pixels'");
+        clear();
+        p->RasterCopy(&c, sq, 100, 50, 1, ax, ay, 4);
+        check(dots(99, row - 6, 8, 8) ==
+            "......../.######./.######./.######./.######./.######./.######./......../",
+            "a raster copies to its place from the top");
+        clear();
+        p->RasterCopy(&c, sq, 100, 50, 1, ax, ay, 4, tx, ty, 3);
+        check(dots(100, row - 3, 5, 4) == "####./###../##.../#..../", "a second polygon clips it");
+        p->Clip(&c, 102, row - 2, 103, row);
+        p->RasterBounds(&c, ax, ay, 4, bl, bt, bw, bh);
+        check(bl == 102 && bt == 50 && bw == 2 && bh == 3, "the clip rectangle limits the bounds");
+        clear();
+        p->RasterCopy(&c, sq, 100, 50, 1, ax, ay, 4);
+        check(dots(101, row - 3, 4, 4) == ".##./.##./.##./..../", "and the copy");
+        p->NoClip();
+        clear();
+        p->RasterCopy(&c, sq, 100, 50, 0.5, ax, ay, 4);
+        QRgb half = at(c, 102, row - 2);
+        check(qRed(half) == 255 && qAbs(qGreen(half) - 128) <= 1 && qGreen(half) == qBlue(half),
+            "alpha blends a raster with the canvas");
+        clear();
+        p->RasterCopy(&c, sq, -50, 50, 0.5, ax, ay, 4);
+        check(dots(0, 0, W, H).find('#') == std::string::npos, "a raster off the canvas draws nothing");
+        Resource::unref(p);
+        Resource::unref(sq);
         Resource::unref(b);
         Resource::unref(r);
 

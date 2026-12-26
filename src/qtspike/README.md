@@ -137,7 +137,7 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
-| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern, rasters and bitmaps, pixels a raster gets late |
+| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern, rasters and bitmaps, pixels a raster gets late, copying a raster through a clip |
 | `inputtest.cpp` | `--input-test`: X's routing of input among nested windows, polling the pointer, a selection's text |
 | `drive.cpp` | scripted input for a program with its own `main()` |
 | `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
@@ -421,9 +421,8 @@ and the three earlier suites, run clean under AddressSanitizer.
   native scan code through, which is 0 for macOS's `a` and for a
   synthetic key, so those were never caught. Keycodes are now the scan
   code plus 8, X's own convention.
-- **Not covered yet:** comdraw, and so dlgviewer, also draw through
-  `OverlayPainter`, which still calls Xlib directly for rasters and
-  stencils. The rasters themselves no longer do.
+- **Not covered yet:** comdraw, and so dlgviewer. Everything below them
+  compiles without X11 headers, but the spike doesn't build it yet.
 
 ## Step 6 findings
 
