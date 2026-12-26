@@ -47,6 +47,7 @@ public:
     Display* display_;
     Window* window_;
     QtEventTarget* target_;
+    Handler* handler_;          /* who gets the event, whatever is grabbed */
     bool has_location_;
     int px_, py_;               /* widget pixels, top-left origin */
     int root_px_, root_py_;
@@ -66,8 +67,12 @@ bool qt_event_from(Event& e, const QEvent* qe, QtEventTarget* t, int last_px, in
 bool qt_event_reading();
 void qt_event_post(const Event&);
 bool qt_event_take(Event&);
+/* the handler now being given an event, if any */
+Handler* qt_event_handling();
 /* drops queued events bound for a window or target about to go away */
 void qt_event_forget(Window*, QtEventTarget*);
+/* drops queued events addressed to a handler about to go away */
+void qt_event_forget(Handler*);
 
 /* Once a Display is open, Event::read() goes through the Session, as on X. */
 extern int qt_displays_open;

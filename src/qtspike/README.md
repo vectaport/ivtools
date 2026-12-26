@@ -22,8 +22,12 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --input-test       # check input reach
 ./build/idraw                                                # src/idraw, unmodified, on Qt
 ```
 
-`idraw` needs libtiff, and `--input-test` and `idraw_drive` need Qt's Test
-module; without that module the build leaves those two out.
+libtiff is ivtools' own, compiled from `src/TIFF` as the X11 build does.
+It takes `long` for 32 bits, so on a 64-bit machine neither build reads a
+TIFF yet: importing one into `idraw` gives nothing.
+
+`--input-test` and `idraw_drive` need Qt's Test module; without that module
+the build leaves those two out.
 
 Programs with their own `main()` have no grab mode, so the Qt backend
 reads two hooks from the environment:

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(qtspike LANGUAGES CXX)
+project(qtspike LANGUAGES C CXX)
 
 # Standalone on purpose: the spike stays out of the imake build until the
 # design it tests is settled.  Point CMAKE_PREFIX_PATH at a Qt 6 install.
@@ -7,7 +7,6 @@ project(qtspike LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets OPTIONAL_COMPONENTS Test)
-find_package(TIFF REQUIRED)
 
 set(IVSRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
@@ -63,7 +62,37 @@ add_library(ivqt STATIC ${SRCS})
 target_include_directories(ivqt PUBLIC ${IVSRC}/include ${IVSRC}/include/ivstd)
 target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
 target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
-target_link_libraries(ivqt PUBLIC Qt6::Widgets PRIVATE TIFF::TIFF)
+target_link_libraries(ivqt PUBLIC Qt6::Widgets)
+
+# ivtools' own libtiff, with the options imake gives it on a Mac.  Its Group 3
+# and 4 decoding tables come from a program run during the build, compiled
+# for the machine building even when the target is iOS.
+if(CMAKE_HOST_APPLE)
+    set(HOST_CC xcrun --sdk macosx clang)
+else()
+    set(HOST_CC ${CMAKE_C_COMPILER})
+endif()
+set(TIFFSRC ${IVSRC}/TIFF)
+set(TIFF_FLAGS -DHAVE_IEEEFP -D_XOPEN_SOURCE)
+set(G3STATES ${CMAKE_CURRENT_BINARY_DIR}/tiff/g3states.h)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tiff)
+add_custom_command(OUTPUT ${G3STATES}
+    COMMAND ${HOST_CC} -std=gnu2x ${TIFF_FLAGS} -I${IVSRC}/include/TIFF
+        -o tiff/mkg3states ${TIFFSRC}/mkg3states.c
+    COMMAND tiff/mkg3states > ${G3STATES}
+    DEPENDS ${TIFFSRC}/mkg3states.c ${TIFFSRC}/t4.h
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} VERBATIM)
+set(TIFF_SRCS aux ccittrle close compat compress dir dirinfo dirread dirwrite dumpmode error
+    fax3 fax4 flush getimage jpeg lzw machdep next open packbits print read strip swab
+    thunder tile version warning write)
+list(TRANSFORM TIFF_SRCS REPLACE "(.+)" "${TIFFSRC}/tif_\\1.c")
+add_library(ivtiff STATIC ${TIFF_SRCS} ${G3STATES})
+target_include_directories(ivtiff PRIVATE ${IVSRC}/include/TIFF ${CMAKE_CURRENT_BINARY_DIR}/tiff)
+target_compile_options(ivtiff PRIVATE -std=gnu2x -fno-common ${TIFF_FLAGS})
+set_source_files_properties(${TIFFSRC}/tif_compress.c PROPERTIES
+    COMPILE_DEFINITIONS "PACKBITS_SUPPORT;LZW_SUPPORT")
+set_target_properties(ivtiff PROPERTIES AUTOMOC OFF)
+target_link_libraries(ivqt PRIVATE ivtiff)
 
 # The test driver needs a command line, which an iOS app doesn't have.
 if(NOT IOS)

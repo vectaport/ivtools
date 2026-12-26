@@ -80,7 +80,7 @@ void SelectionManager::request_text(Window* w, const Event&) {
     } else {
         rep_->text_ = QGuiApplication::clipboard()->text().toLatin1().toStdString();
     }
-    if (w->rep()->widget_ != nullptr) w->rep()->widget_->notify_selection();
+    if (w->rep()->widget_ != nullptr) w->rep()->widget_->notify_selection(qt_event_handling());
 }
 
 boolean SelectionManager::requested_text(Window*, CopyString& text) {

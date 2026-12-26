@@ -40,15 +40,15 @@ public:
     Window* window() const { return window_; }
     void detach();
 
-    /* tell the window that text it asked a selection for has arrived */
-    void notify_selection() { post(EventRep::selection); }
+    /* tell h that text it asked a selection for has arrived */
+    void notify_selection(Handler* h) { post(EventRep::selection, h); }
 protected:
     virtual bool event(QEvent*);
     virtual void paintEvent(QPaintEvent*);
     virtual void resizeEvent(QResizeEvent*);
     virtual void closeEvent(QCloseEvent*);
 private:
-    void post(EventRep::Kind);
+    void post(EventRep::Kind, Handler* = nullptr);
     void deliver(const Event&);
     WindowWidget* outer() const;
     WindowWidget* selecting(EventRep::Kind);

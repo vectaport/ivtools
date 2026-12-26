@@ -10,7 +10,11 @@
 #include <InterViews/window.h>
 #include <OS/string.h>
 #include <InterViews/box.h>
+#include <InterViews/input.h>
 #include <InterViews/interactor.h>
+#include <InterViews/style.h>
+#include <InterViews/glyph.h>
+#include <InterViews/hit.h>
 #include <InterViews/scene.h>
 #include <InterViews/sensor.h>
 #include <InterViews/shape.h>
@@ -122,6 +126,31 @@ public:
     virtual void timerExpired(long, long) { Poller::ran = true; }
 };
 
+/* a 60x40 area that takes the pointer */
+class Area : public Glyph {
+public:
+    virtual void request(Requisition& r) const {
+        r.require(Dimension_X, Requirement(60));
+        r.require(Dimension_Y, Requirement(40));
+    }
+    virtual void allocate(Canvas* c, const Allocation& a, Extension& ext) { ext.merge(c, a); }
+    virtual void pick(Canvas*, const Allocation& a, int depth, Hit& h) {
+        if (h.left() < a.right() && h.right() >= a.left()
+            && h.bottom() < a.top() && h.top() >= a.bottom()) h.target(depth, this, 0);
+    }
+};
+
+/* asks for the selection when pressed, as a text field does */
+class Asker : public InputHandler {
+public:
+    Asker(Glyph* g, Style* s) : InputHandler(g, s) { }
+    virtual void press(const Event& e) {
+        world->display()->primary_selection()->request_text(canvas()->window(), e);
+    }
+    virtual void selection_notify(const Event&) { ++notified; }
+    int notified = 0;
+};
+
 class Convert : public SelectionHandler {
 public:
     virtual void handle(SelectionManager* s) { s->put_value("selected", 8); }
@@ -191,6 +220,31 @@ int input_test() {
     while (!notified && world->read(0, 20000, e)) notified = e.type() == Event::selection_notify;
     check(notified && s->requested_text(left->GetCanvas()->window(), text) && text == "selected",
           "a selection's owner supplies its text");
+
+    Asker* asker = new Asker(new Area, world->style());
+    Window* aw = new ApplicationWindow(asker);
+    aw->map();
+    take();
+    QWidget* a = aw->rep()->widget_;
+    QPoint mid = a->rect().center();
+    auto click = [&]() {
+        QMouseEvent down(QEvent::MouseButtonPress, mid, a->mapToGlobal(mid),
+            Qt::MiddleButton, Qt::MiddleButton, {});
+        QMouseEvent up(QEvent::MouseButtonRelease, mid, a->mapToGlobal(mid),
+            Qt::MiddleButton, Qt::NoButton, {});
+        QCoreApplication::sendEvent(a, &down);
+        QCoreApplication::sendEvent(a, &up);
+    };
+    click();
+    while (world->read(0, 20000, e)) e.handle();
+    check(asker->notified == 1, "a selection reaches its asker after a quick click's release");
+    click();
+    world->read(0, 20000, e);
+    e.handle();
+    asker->undraw();
+    while (world->read(0, 20000, e)) e.handle();
+    check(asker->notified == 1, "a selection isn't delivered to an asker that has gone");
+    delete aw;
 
     printf("%d failure%s\n", failures, failures == 1 ? "" : "s");
     fflush(stdout);

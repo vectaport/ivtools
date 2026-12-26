@@ -38,6 +38,7 @@ event_tracker_ptr Event::_event_tracker = nil;
 static Handler* grabber_ = nil;
 static std::deque<Event> queue_;
 static int reading_ = 0;
+static Handler* handling_ = nil;
 
 Event::Event() {
     if (sizeof(EventRep) <= sizeof(free_store_)) {
@@ -188,13 +189,17 @@ Handler* Event::handler() const {
 void Event::handle() {
     if (event_tracker()) (*event_tracker())(*this);
     Handler* h = nil;
-    if (rep()->kind_ != EventRep::key) h = grabber();
+    if (rep()->handler_ != nil) h = rep()->handler_;
+    else if (rep()->kind_ != EventRep::key) h = grabber();
     if (h == nil) h = handler();
     if (h != nil) {
         boolean b = Resource::defer(true);
+        Handler* outer = handling_;
+        handling_ = h;
         h->ref();
         h->event(*this);
         h->unref();
+        handling_ = outer;
         Resource::flush();
         Resource::defer(b);
     }
@@ -457,6 +462,8 @@ bool qt_event_from(Event& e, const QEvent* qe, QtEventTarget* t, int last_px, in
     return true;
 }
 
+Handler* qt_event_handling() { return handling_; }
+
 bool qt_event_reading() { return reading_ > 0; }
 
 void qt_event_post(const Event& e) {
@@ -479,5 +486,13 @@ void qt_event_forget(Window* w, QtEventTarget* t) {
         } else {
             ++i;
         }
+    }
+}
+
+void qt_event_forget(Handler* h) {
+    if (h == nil) return;
+    for (auto i = queue_.begin(); i != queue_.end(); ) {
+        if (i->rep()->handler_ == h) i = queue_.erase(i);
+        else ++i;
     }
 }

@@ -31,6 +31,7 @@
 #include <QTimer>
 #include <QWindow>
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <fcntl.h>
 #include <unistd.h>
@@ -63,6 +64,14 @@ Display* Display::open(const String& name) {
 
 Display* Display::open() { return open(""); }
 
+/* Widgets still waiting to be deleted when a program ends go before Qt takes
+ * down the thread data their destructors use. */
+static void delete_deferred() {
+    if (QCoreApplication::instance() != nullptr) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+}
+
 Display* Display::open(const char*) {
     if (QCoreApplication::instance() == nullptr) {
         static int argc = 1;
@@ -75,6 +84,7 @@ Display* Display::open(const char*) {
     if (!guest) {
         Dispatcher::instance(new QtDispatcher);
         guest = true;
+        atexit(delete_deferred);
     }
     DisplayRep* r = new DisplayRep;
     if (pipe(r->pipe_) == 0) {
@@ -165,7 +175,11 @@ boolean Display::closed() { return false; }
 
 /* one grabber per process, which is Event's */
 void Display::grab(Window*, Handler* h) { Event e; e.grab(h); }
-void Display::ungrab(Handler* h, boolean) { Event e; e.ungrab(h); }
+void Display::ungrab(Handler* h, boolean) {
+    Event e;
+    e.ungrab(h);
+    qt_event_forget(h);
+}
 Handler* Display::grabber() const { Event e; return e.grabber(); }
 boolean Display::is_grabbing(Handler* h) const { Event e; return e.is_grabbing(h); }
 
@@ -205,12 +219,13 @@ Handler* WindowWidget::target(const Event& e) {
     return window_ != nullptr ? window_->target(e) : nil;
 }
 
-void WindowWidget::post(EventRep::Kind k) {
+void WindowWidget::post(EventRep::Kind k, Handler* h) {
     if (window_ == nullptr) return;
     WindowRep& w = *window_->rep();
     Event e;
     EventRep& r = *e.rep();
     r.kind_ = k;
+    r.handler_ = h;
     r.window_ = window_;
     r.display_ = w.display_;
     r.target_ = this;
