@@ -15,10 +15,19 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatche
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
 QT_QPA_PLATFORM=offscreen ./build/qtspike --reenter-test     # pump and tear down mid-dispatch
 QT_QPA_PLATFORM=offscreen ./build/qtspike --canvas-test      # check buffering, damage and repair
+QT_QPA_PLATFORM=offscreen ./build/qtspike --input-test       # check input reaching nested Interactors
 ./build/qtspike --event-demo                                 # click, drag and type by hand
 ./build/ivtree                                               # x11/xtree.cpp, unmodified, on Qt
 ./build/dclock                                               # src/dclock, unmodified, on Qt
+./build/idraw                                                # src/idraw, unmodified, on Qt
 ```
+
+libtiff is ivtools' own, compiled from `src/TIFF` as the X11 build does.
+It takes `long` for 32 bits, so on a 64-bit machine neither build reads a
+TIFF yet: importing one into `idraw` gives nothing.
+
+`--input-test` and `idraw_drive` need Qt's Test module; without that module
+the build leaves those two out.
 
 Programs with their own `main()` have no grab mode, so the Qt backend
 reads two hooks from the environment:
@@ -26,6 +35,23 @@ reads two hooks from the environment:
 ```bash
 IVQT_GRAB=out.png IVQT_GRAB_MS=3000 QT_QPA_PLATFORM=offscreen ./build/dclock  # capture after 3s, exit
 IVQT_KEYS=q IVQT_KEYS_MS=1500 QT_QPA_PLATFORM=offscreen ./build/dclock        # type q after 1.5s
+```
+
+`idraw_drive` is `idraw` playing a script of input, described in `drive.cpp`:
+
+```bash
+IVQT_SCRIPT="w 300 m 200 200 t r d 1 m 250 250 m 300 280 u 1 w 100 s out.png q" \
+    QT_QPA_PLATFORM=offscreen ./build/idraw_drive            # draw a rectangle, save a picture
+```
+
+This one opens a menu, draws, deletes and quits without saving, and should
+exit with status 0. The menu matters: Qt sets up some of what it tears down
+at exit only once a window has been deleted.
+
+```bash
+IVQT_SCRIPT="w 900 m 83 32 d 1 w 250 m 300 400 w 100 u 1 w 300 m 200 200 t r d 1 m 250 250
+    m 300 280 u 1 w 200 c d w 200 c q w 700 m 300 285 w 100 t n w 3000" \
+    QT_QPA_PLATFORM=offscreen ./build/idraw_drive; echo $?
 ```
 
 `--reenter-test` means most under AddressSanitizer, which the spike's own
@@ -111,12 +137,16 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
-| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern |
+| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern, rasters and bitmaps |
+| `inputtest.cpp` | `--input-test`: X's routing of input among nested windows, polling the pointer, a selection's text |
+| `drive.cpp` | scripted input for a program with its own `main()` |
 | `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 | `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
 | `main.cpp` | the command-line modes |
 | `qtwindowrep.h`, `qtwindow.cpp` | `Display` and the `Window` hierarchy on `QWidget`, in place of `IV-X11/xwindow.c` |
-| `qtcursorrep.h`, `qtcursor.cpp` | `Cursor` as a `Qt::CursorShape`, in place of `xcursor.c` |
+| `qtcursorrep.h`, `qtcursor.cpp` | `Cursor` as a `Qt::CursorShape` or an image, in place of `xcursor.c` |
+| `qtrasterrep.h`, `qtraster.cpp`, `qtbitmap.cpp` | `Raster` and `Bitmap` in `QImage`s, in place of `xraster.c`, `xbitmap.c` and `IV-2_6/xbitmap2_6.c` |
+| `qtselection.cpp` | `SelectionManager` within the process, with the system clipboard behind it, in place of `xselection.c` |
 | `qtpatternrep.h`, `qtpattern.cpp` | the 2.6 `Pattern` stipple, in place of `IV-2_6/xpattern.c` |
 | `qtpainter.cpp` | the 2.6 `Painter` on a canvas's back buffer, in place of `IV-2_6/xpainter.c` |
 | `qtinter.cpp` | 2.6 `Interactor`, `World` and `Scene` windowing, in place of `IV-2_6/xinter.c`, which it follows function for function |
@@ -124,9 +154,10 @@ under Settings → General → VPN & Device Management.
 | `x11/compare-dclock.sh` | the installed X11 dclock under Xvfb beside the Qt one |
 
 `CMakeLists.txt` builds the backend and the InterViews sources into one
-library, `ivqt`, and links three programs against it: `qtspike`, `ivtree`
-from `x11/xtree.cpp`, and `dclock` from `src/dclock`'s own sources. The
-last two compile without a line changed. `InterViews/session.c` and
+library, `ivqt`, and links four programs against it: `qtspike`, `ivtree`
+from `x11/xtree.cpp`, `dclock` from `src/dclock`'s own sources, and `idraw`
+from `src/idraw` and the Unidraw libraries under it. The last three compile
+without a line changed. `InterViews/session.c` and
 `style.c` and the 2.6 `interactor.c`, `world.c`, `scene.c`, `sensor.c`,
 `shape.c`, `painter.c` and `tform2_6.c` compile unmodified too.
 
@@ -255,8 +286,8 @@ What it showed:
   `Event::base_keysym()`, which `editor.c` binds keys by, is not: it needs
   platform layout data, from `nativeVirtualKey()` or similar.
 - **macOS swaps Control and Command.** Qt's `ControlModifier` is Command
-  unless `AA_MacDontSwapCtrlAndMeta` is set. Which one `control_is_down()`
-  means on a Mac is a decision for the port, not a mapping detail.
+  unless `AA_MacDontSwapCtrlAndMeta` is set. `control_is_down()` answers
+  for either.
 - **Caps Lock state isn't in Qt's modifiers**, so `capslock_is_down()` is
   always false here.
 - **Synchronous reads work; direct drawing doesn't.** The drag loop runs
@@ -390,11 +421,37 @@ and the three earlier suites, run clean under AddressSanitizer.
   native scan code through, which is 0 for macOS's `a` and for a
   synthetic key, so those were never caught. Keycodes are now the scan
   code plus 8, X's own convention.
-- **Not covered yet:** `Painter::Stencil` and `RasterRect` (no Qt
-  `Bitmap` or `Raster`), transformed text, rotated `Copy()`, selections,
-  and bitmap cursors. comdraw, and so dlgviewer, also draw through
+- **Not covered yet:** comdraw, and so dlgviewer, also draw through
   `OverlayPainter`, whose raster and stencil paths still call Xlib
   directly.
+
+## Step 6 findings
+
+idraw runs on Qt, its sources and those of Unidraw and UniIdraw unmodified.
+Drawing, moving, scaling, rotating, magnifying, text, undo, the menus, the
+file dialogs, and saving and reopening a drawing all work from scripted
+input, clean under AddressSanitizer. What it took:
+
+- **Input is routed by X's rules, not Qt's.** Qt gives a mouse event to one
+  widget, and keeps giving it to that widget while a button is down. 2.6
+  controls and menus are written to X's rules: an event goes outward to the
+  nearest window whose Sensor wants it, and with a button down, windows other
+  than the pressed one still get motion, enter and leave. A pull-down menu is
+  such a drag. `WindowWidget` does this routing itself.
+- **Polling has to pump Qt.** `Event::poll()` is a server round trip on X. Qt
+  learns of a release only by handling events, so a loop that polls until the
+  button is up, as a text field's selection does, would never end.
+  `QtDispatcher::pump()` handles window input and holds the Dispatcher's own
+  handlers and timers back, since X's poll runs none.
+- **A popup is an override-redirect window,** which is Qt's `ToolTip` type.
+  Qt's `Popup` type takes the pointer and closes itself on a press elsewhere.
+- **Unmapping a window undraws its glyph.** A dialog's `InputHandler`s keep
+  the canvas they were allocated on until then.
+- **Command and Control both type control characters on a Mac,** so either
+  one with S saves. Command also sets X's `Mod4`.
+- **A selection stays in the process.** Pasting asks its owner here, and with
+  no owner here takes the system clipboard's text. Other programs don't see
+  idraw's selection.
 
 ## On the iPad simulator
 

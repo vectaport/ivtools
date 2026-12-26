@@ -19,6 +19,7 @@ static QSocketNotifier::Type notifier_type(Dispatcher::DispatcherMask mask) {
 
 std::vector<QEventLoop*> QtDispatcher::waiting_;
 unsigned long QtDispatcher::activity_ = 0;
+bool QtDispatcher::pumping_ = false;
 
 // Posted work is tied to context_, so deleting the dispatcher cancels it.
 QtDispatcher::QtDispatcher() : handled_(0), drain_posted_(false), context_(new QObject) { }
@@ -96,11 +97,15 @@ boolean QtDispatcher::anyReady() const { return !ready_.empty(); }
 void QtDispatcher::post_drain() {
     if (drain_posted_) return;
     drain_posted_ = true;
-    QTimer::singleShot(0, context_, [this]() { drain_ready(); });
+    QTimer::singleShot(pumping_ ? 1 : 0, context_, [this]() { drain_ready(); });
 }
 
 void QtDispatcher::drain_ready() {
     drain_posted_ = false;
+    if (pumping_) {
+        post_drain();
+        return;
+    }
     std::set<std::pair<int, DispatcherMask> > now;
     now.swap(ready_);
     for (auto& r : now) fire(r.first, r.second);
@@ -130,7 +135,12 @@ void QtDispatcher::stopTimer(IOHandler* h) {
     timers_.erase(earliest);
 }
 
+// A timer due during pump() stays due.
 void QtDispatcher::expire(QTimer* t) {
+    if (pumping_) {
+        t->start(1);
+        return;
+    }
     IOHandler* h = nil;
     for (auto it = timers_.begin(); it != timers_.end(); ++it) {
         if (it->second == t) {
@@ -156,6 +166,13 @@ void QtDispatcher::ran() {
 void QtDispatcher::wake() {
     ++activity_;
     if (!waiting_.empty()) waiting_.back()->quit();
+}
+
+void QtDispatcher::pump() {
+    bool outer = pumping_;
+    pumping_ = true;
+    QCoreApplication::processEvents(QEventLoop::ExcludeSocketNotifiers, 10);
+    pumping_ = outer;
 }
 
 // A nested dispatch runs a QEventLoop until some IOHandler runs or the

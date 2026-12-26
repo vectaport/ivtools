@@ -3,15 +3,18 @@
  * selected at link time in place of it.
  */
 
+#include <InterViews/bitmap.h>
 #include <InterViews/brush.h>
 #include <InterViews/canvas.h>
 #include <InterViews/color.h>
 #include <InterViews/font.h>
 #include <InterViews/geometry.h>
+#include <InterViews/raster.h>
 #include <InterViews/transformer.h>
 #include <InterViews/window.h>
 
 #include "qtcanvasrep.h"
+#include "qtrasterrep.h"
 #include "qtresources.h"
 
 #include <algorithm>
@@ -160,9 +163,25 @@ void Canvas::character(
     p->drawText(rep_->map(x, y), QString(QChar(char32_t(ch))));
 }
 
-/* rasters and bitmaps are outside the spike's first step */
-void Canvas::stencil(const Bitmap*, const Color*, Coord, Coord) { }
-void Canvas::image(const Raster*, Coord, Coord) { }
+/* img with its top left at x, y in the current coordinates */
+static void draw_image(CanvasRep& c, const QImage& img, Coord x, Coord y) {
+    if (c.painter_ == nullptr) return;
+    QPointF o = c.map(x, y), u = c.map(x + 1, y) - o, v = c.map(x, y - 1) - o;
+    c.painter_->save();
+    c.painter_->setTransform(QTransform(u.x(), u.y(), v.x(), v.y(), o.x(), o.y()), true);
+    c.painter_->drawImage(0, 0, img);
+    c.painter_->restore();
+}
+
+void Canvas::stencil(const Bitmap* mask, const Color* color, Coord x, Coord y) {
+    const BitmapRep& b = *mask->rep();
+    draw_image(*rep_, b.colored(qt_color(color), Qt::transparent), x + b.left_, y + b.top_);
+}
+
+void Canvas::image(const Raster* image, Coord x, Coord y) {
+    const RasterRep& r = *image->rep();
+    draw_image(*rep_, r.image_, x + r.left_, y + r.top_);
+}
 
 void Canvas::push_transform() {
     rep_->transformers_.push_back(rep_->transformers_.back());

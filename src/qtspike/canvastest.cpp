@@ -7,14 +7,19 @@
 #include <InterViews/color.h>
 #include <InterViews/geometry.h>
 #include <InterViews/pattern.h>
+#include <InterViews/bitmap.h>
+#include <InterViews/raster.h>
+#include <InterViews/transformer.h>
 #include <IV-2_6/InterViews/painter.h>
 
+#include "qtguiapp.h"
 #include <QApplication>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QWidget>
 
 #include <stdio.h>
+#include <string>
 
 #include "qtcanvasrep.h"
 
@@ -217,6 +222,45 @@ int canvas_test() {
         Resource::unref(full);
         Resource::unref(plain);
         Resource::unref(solid);
+    }
+
+    {
+        /* three across, two up: red along the bottom and at the top left */
+        Raster* r = new Raster(3, 2);
+        Resource::ref(r);
+        for (int x = 0; x < 3; ++x) {
+            r->poke(x, 0, 1, 0, 0, 1);
+            r->poke(x, 1, 1, x == 0 ? 0 : 1, x == 0 ? 0 : 1, 1);
+        }
+        const char bits[] = {0x1, 0x3};
+        Bitmap* b = new Bitmap(bits, 2, 2);
+        Resource::ref(b);
+        auto dots = [&](int l, int y, int w, int h) {
+            std::string s;
+            for (int v = y + h - 1; v >= y; --v) {
+                for (int x = l; x < l + w; ++x) s += at(c, x, v) == RED ? '#' : '.';
+                s += '/';
+            }
+            return s;
+        };
+        c.damage_all();
+        c.start_repair();
+        c.fill_rect(0, 0, W, H, white);
+        c.image(r, 10, 10);
+        check(dots(9, 9, 5, 4) == "...../.#.../.###./...../", "a raster draws upright at its origin");
+        c.stencil(b, red, 20 + b->left_bearing(), 10 + b->descent());
+        check(dots(20, 10, 2, 2).find("#./##/") == 0, "a bitmap paints only its set bits");
+        Transformer quarter;
+        quarter.rotate(90);
+        quarter.translate(60, 10);
+        c.push_transform();
+        c.transform(quarter);
+        c.image(r, 0, 0);
+        c.pop_transform();
+        check(dots(58, 10, 2, 3) == ".#/.#/##/", "a rotated raster turns with the canvas");
+        c.finish_repair();
+        Resource::unref(b);
+        Resource::unref(r);
     }
 
     rep.widget_ = nullptr;

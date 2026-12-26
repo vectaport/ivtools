@@ -13,6 +13,7 @@
 #include <InterViews/polyglyph.h>
 #include <keysyms.h>
 
+#include "qtguiapp.h"
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>

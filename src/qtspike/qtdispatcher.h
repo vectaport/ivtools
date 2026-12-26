@@ -31,6 +31,10 @@ public:
     // Window input counts as activity, as X's display fd does: it ends the
     // innermost nested dispatch.
     static void wake();
+
+    // Collect Qt's window input and repaint, running no IOHandler: for a
+    // caller polling the pointer, which on X is only a server round trip.
+    static void pump();
 protected:
     virtual void attach(int fd, DispatcherMask, IOHandler*);
     virtual void detach(int fd);
@@ -54,6 +58,7 @@ private:
     // Nested loops are per thread, not per dispatcher.
     static std::vector<QEventLoop*> waiting_;
     static unsigned long activity_;
+    static bool pumping_;
 };
 
 #endif

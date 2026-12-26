@@ -14,6 +14,7 @@
 #include <InterViews/handler.h>
 #include <InterViews/hit.h>
 
+#include "qtguiapp.h"
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QMouseEvent>

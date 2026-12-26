@@ -245,6 +245,9 @@ boolean InteractorHandler::event(Event& e) {
 
 void Interactor::Listen(Sensor* s) {
     cursensor = s;
+    if (window != nil) {
+	window->Window::rep()->event_mask_ = s != nil ? s->mask : 0;
+    }
 }
 
 int Interactor::CheckQueue() {
@@ -296,6 +299,7 @@ void InteractorWindow::set_attributes() {
     if (i->cursensor == nil) {
 	i->cursensor = i->input_;
     }
+    Window::rep()->event_mask_ = i->cursensor != nil ? i->cursensor->mask : 0;
 }
 
 void InteractorWindow::bind() {
@@ -313,7 +317,7 @@ void InteractorWindow::bind() {
     w.do_bind(this, pw.widget_, w.xpos_, w.ypos_);
     Interactor* i = interactor_;
     if (i->cursor_ != nil) {
-	w.widget_->setCursor(i->cursor_->rep()->shape_);
+	w.widget_->setCursor(i->cursor_->rep()->cursor());
     }
 }
 
@@ -456,7 +460,7 @@ InteractorPopupWindow::~InteractorPopupWindow() { }
 
 void InteractorPopupWindow::set_attributes() {
     Window::set_attributes();
-    rep()->flags_ = Qt::Popup;
+    rep()->flags_ = Qt::ToolTip;
 }
 
 void World::InsertPopup(Interactor* i) {

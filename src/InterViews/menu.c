@@ -36,10 +36,12 @@
 #include <InterViews/patch.h>
 #include <InterViews/window.h>
 #include <OS/list.h>
-#include <X11/cursorfont.h>
 
 declarePtrList(MenuItemList,MenuItem)
 implementPtrList(MenuItemList,MenuItem)
+
+/* the cursor font's arrow, XC_arrow on X */
+static const int cursor_font_arrow = 2;
 
 class MenuImpl {
 private:
@@ -439,7 +441,7 @@ void MenuImpl::ungrab(Menu* m, const Event& e) {
 
 Cursor* MenuImpl::menu_cursor() {
     if (menu_cursor_ == nil) {
-	menu_cursor_ = new Cursor(XC_arrow);
+	menu_cursor_ = new Cursor(cursor_font_arrow);
     }
     return menu_cursor_;
 }
