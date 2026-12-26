@@ -104,5 +104,10 @@ TIFFVStripSize(TIFF * tif, uint32_t nrows)
 uint32_t
 TIFFStripSize(TIFF * tif)
 {
-	return (TIFFVStripSize(tif, tif->tif_dir.td_rowsperstrip));
+	uint32_t nrows = tif->tif_dir.td_rowsperstrip;
+
+	/* a strip being read holds no rows past the end of the image */
+	if (tif->tif_mode == O_RDONLY && nrows > tif->tif_dir.td_imagelength)
+		nrows = tif->tif_dir.td_imagelength;
+	return (TIFFVStripSize(tif, nrows));
 }

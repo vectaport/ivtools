@@ -604,6 +604,8 @@ int TIFFFetchData(TIFF * tif, TIFFDirEntry * dir, char * cp)
 	int cc, w;
 
 	w = tiffDataWidth[dir->tdir_type];
+	if (w != 0 && dir->tdir_count > 0x7fffffff / w)
+		goto bad;
 	cc = dir->tdir_count * w;
 	if (!isMapped(tif)) {
 		if (!SeekOK(tif->tif_fd, dir->tdir_offset))
@@ -612,7 +614,7 @@ int TIFFFetchData(TIFF * tif, TIFFDirEntry * dir, char * cp)
 			goto bad;
 #ifdef MMAP_SUPPORT
 	} else {
-		if (dir->tdir_offset + cc > tif->tif_size)
+		if (PastEOF(tif, dir->tdir_offset, cc))
 			goto bad;
 		bcopy(tif->tif_base + dir->tdir_offset, cp, cc);
 #endif

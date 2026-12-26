@@ -194,7 +194,7 @@ TIFFReadRawStrip1(TIFF * tif, u_int strip, u_char * buf, u_int size, char module
 		}
 #ifdef MMAP_SUPPORT
 	} else {
-		if (td->td_stripoffset[strip] + size > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[strip], size)) {
 			TIFFError(module,
 			    "%s: Seek error at scanline %d, strip %d",
 			    tif->tif_name, tif->tif_row, strip);
@@ -235,7 +235,7 @@ static int TIFFFillStrip(TIFF * tif, u_int strip)
 		if ((tif->tif_flags & TIFF_MYBUFFER) && tif->tif_rawdata)
 			free(tif->tif_rawdata);
 		tif->tif_flags &= ~TIFF_MYBUFFER;
-		if (td->td_stripoffset[strip] + bytecount > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[strip], bytecount)) {
 			/*
 			 * This error message might seem strange, but it's
 			 * what would happen if a read were done instead.
@@ -371,7 +371,7 @@ TIFFReadRawTile1(TIFF * tif, u_int tile, u_char * buf, u_int size, char module[]
 		}
 #ifdef MMAP_SUPPORT
 	} else {
-		if (td->td_stripoffset[tile] + size > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[tile], size)) {
 			TIFFError(module,
 			    "%s: Seek error at row %d, col %d, tile %d",
 			    tif->tif_name, tif->tif_row, tif->tif_col, tile);
@@ -412,7 +412,7 @@ static int TIFFFillTile(TIFF * tif, u_int tile)
 		if ((tif->tif_flags & TIFF_MYBUFFER) && tif->tif_rawdata)
 			free(tif->tif_rawdata);
 		tif->tif_flags &= ~TIFF_MYBUFFER;
-		if (td->td_stripoffset[tile] + bytecount > tif->tif_size) {
+		if (PastEOF(tif, td->td_stripoffset[tile], bytecount)) {
 			tif->tif_curtile = -1;		/* unknown state */
 			return (0);
 		}

@@ -383,13 +383,48 @@ uint32_t TIFFRasterImpl::setorientation(uint32_t h) {
 }
 
 /*
+ * Bytes in one strip or tile, or 0 if nplanes of them exceed 31 bits.
+ */
+static uint32_t planebytes(
+    uint32_t width, uint32_t rows, uint32_t depth, u_int bits, u_int nplanes
+) {
+    const uint32_t maxbytes = 0x7fffffff;
+    if (width == 0 || rows == 0 || depth == 0 ||
+	width > maxbytes || rows > maxbytes
+    ) {
+	return 0;
+    }
+    uint64_t n = (uint64_t(width) * bits + 7) / 8;
+    if (n > maxbytes / rows) {
+	return 0;
+    }
+    n *= rows;
+    if (n > maxbytes / depth) {
+	return 0;
+    }
+    n *= depth;
+    return n > maxbytes / nplanes ? 0 : uint32_t(n);
+}
+
+/*
  * Get an tile-organized image that has
  *    PlanarConfiguration contiguous if SamplesPerPixel > 1
  * or
  *    SamplesPerPixel == 1
  */    
 boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, uint32_t h, uint32_t w) {
-    u_char* buf = new u_char[TIFFTileSize(tif_)];
+    uint32_t tw;
+    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
+    uint32_t th;
+    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
+    uint32_t td = 1;
+    TIFFGetField(tif_, TIFFTAG_TILEDEPTH, &td);
+    uint32_t tilesize = planebytes(tw, th, td, bitspersample_ * samplesperpixel_, 1);
+    if (tilesize == 0 || tilesize != TIFFTileSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad tile size");
+	return false;
+    }
+    u_char* buf = new u_char[tilesize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for tile buffer");
 	return false;
@@ -400,10 +435,6 @@ boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, uint32_t h, uint32_t w
 	delete [] buf;
 	return false;
     }
-    uint32_t tw;
-    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
-    uint32_t th;
-    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
     uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -tw+-w : -tw+w);
     for (uint32_t row = 0; row < h; row += th) {
@@ -443,7 +474,17 @@ boolean TIFFRasterImpl::gtTileContig(const RGBvalue* Map, uint32_t h, uint32_t w
 boolean TIFFRasterImpl::gtTileSeparate(
     const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    uint32_t tilesize = TIFFTileSize(tif_);
+    uint32_t tw;
+    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
+    uint32_t th;
+    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
+    uint32_t td = 1;
+    TIFFGetField(tif_, TIFFTAG_TILEDEPTH, &td);
+    uint32_t tilesize = planebytes(tw, th, td, bitspersample_, 3);
+    if (tilesize == 0 || tilesize != TIFFTileSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad tile size");
+	return false;
+    }
     u_char* buf = new u_char[3*tilesize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for tile buffer");
@@ -458,10 +499,6 @@ boolean TIFFRasterImpl::gtTileSeparate(
 	delete [] buf;
 	return false;
     }
-    uint32_t tw;
-    TIFFGetField(tif_, TIFFTAG_TILEWIDTH, &tw);
-    uint32_t th;
-    TIFFGetField(tif_, TIFFTAG_TILELENGTH, &th);
     uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -tw+-w : -tw+w);
     for (uint32_t row = 0; row < h; row += th) {
@@ -508,7 +545,17 @@ boolean TIFFRasterImpl::gtTileSeparate(
 boolean TIFFRasterImpl::gtStripContig(
     const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    u_char* buf = new u_char[TIFFStripSize(tif_)];
+    uint32_t rowsperstrip = (uint32_t) -1L;
+    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
+    if (rowsperstrip > h) {
+	rowsperstrip = h;
+    }
+    uint32_t stripsize = planebytes(w, rowsperstrip, 1, bitspersample_ * samplesperpixel_, 1);
+    if (stripsize == 0 || stripsize != TIFFStripSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad strip size");
+	return false;
+    }
+    u_char* buf = new u_char[stripsize];
     if (buf == nil) {
 	TIFFError(TIFFFileName(tif_), "No space for strip buffer");
 	return (false);
@@ -521,8 +568,6 @@ boolean TIFFRasterImpl::gtStripContig(
     }
     uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -w + -w : -w + w);
-    uint32_t rowsperstrip = (uint32_t) -1L;
-    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
     uint32_t imagewidth;
     TIFFGetField(tif_, TIFFTAG_IMAGEWIDTH, &imagewidth);
     int scanline = TIFFScanlineSize(tif_);
@@ -550,7 +595,16 @@ boolean TIFFRasterImpl::gtStripContig(
 boolean TIFFRasterImpl::gtStripSeparate(
     const RGBvalue* Map, uint32_t h, uint32_t w
 ) {
-    uint32_t stripsize = TIFFStripSize(tif_);
+    uint32_t rowsperstrip = (uint32_t) -1L;
+    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
+    if (rowsperstrip > h) {
+	rowsperstrip = h;
+    }
+    uint32_t stripsize = planebytes(w, rowsperstrip, 1, bitspersample_, 3);
+    if (stripsize == 0 || stripsize != TIFFStripSize(tif_)) {
+	TIFFError(TIFFFileName(tif_), "Bad strip size");
+	return false;
+    }
     u_char* buf = new u_char[3*stripsize];
     u_char* r = buf;
     u_char* g = r + stripsize;
@@ -563,8 +617,6 @@ boolean TIFFRasterImpl::gtStripSeparate(
     }
     uint32_t y = setorientation(h);
     int toskew = (int)(orientation_ == ORIENTATION_TOPLEFT ? -w + -w : -w + w);
-    uint32_t rowsperstrip = (uint32_t) -1L;
-    TIFFGetField(tif_, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
     uint32_t imagewidth;
     TIFFGetField(tif_, TIFFTAG_IMAGEWIDTH, &imagewidth);
     int scanline = TIFFScanlineSize(tif_);

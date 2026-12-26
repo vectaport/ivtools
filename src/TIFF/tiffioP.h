@@ -277,6 +277,9 @@ struct tiff {
 #define	isTiled(tif)	(((tif)->tif_flags & TIFF_ISTILED) != 0)
 #ifdef MMAP_SUPPORT
 #define	isMapped(tif)	(((tif)->tif_flags & TIFF_MAPPED) != 0)
+/* nonzero if cc bytes at off run past the mapped file; off+cc can wrap */
+#define	PastEOF(tif, off, cc) \
+	((cc) > (tif)->tif_size || (off) > (tif)->tif_size - (cc))
 #else
 #define	isMapped(tif)	0		/* force dead code */
 #endif

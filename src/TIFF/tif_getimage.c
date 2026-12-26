@@ -460,7 +460,7 @@ static int gtTileSeparate(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32_
 	if (put == 0)
 		return (0);
 	tilesize = TIFFTileSize(tif);
-	buf = (u_char *)malloc(3*tilesize);
+	buf = tilesize > 0x7fffffff/3 ? 0 : (u_char *)malloc(3*tilesize);
 	if (buf == 0) {
 		TIFFError(filename, "No space for tile buffer");
 		return (0);
@@ -561,7 +561,7 @@ static int gtStripSeparate(TIFF * tif, uint32_t * raster, RGBvalue * Map, uint32
 	int fromskew, toskew;
 
 	stripsize = TIFFStripSize(tif);
-	r = buf = (u_char *)malloc(3*stripsize);
+	r = buf = stripsize > 0x7fffffff/3 ? 0 : (u_char *)malloc(3*stripsize);
 	if (buf == 0)
 		return (0);
 	g = r + stripsize;
