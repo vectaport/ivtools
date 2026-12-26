@@ -52,7 +52,7 @@ target_link_libraries(ivqt PUBLIC Qt6::Widgets)
 # The test driver needs a command line, which an iOS app doesn't have.
 if(NOT IOS)
     add_executable(qtspike main.cpp tree.cpp dispatchtest.cpp glyphwidget.cpp eventtest.cpp
-        reentertest.cpp)
+        reentertest.cpp canvastest.cpp)
     target_link_libraries(qtspike PRIVATE ivqt)
 endif()
 

@@ -53,7 +53,6 @@
 #include <InterViews/perspective.h>
 #include <InterViews/transformer.h>
 #include <InterViews/window.h>
-#include <IV-X11/xcanvas.h>
 #include <IV-2_6/InterViews/painter.h>
 #include <IV-2_6/InterViews/sensor.h>
 #include <OS/math.h>
@@ -157,13 +156,7 @@ void OverlayViewer::Redraw(Coord x0, Coord y0, Coord x1, Coord y1)
 
 void OverlayViewer::PrepareDoubleBuf() {
     /* prepare for double buffering within viewer canvas */
-    canvas->rep()->unbind();
-    canvas->rep()->bind(true);
-    canvas->rep()->clip_.x = 0;
-    canvas->rep()->clip_.y = 0;
-    canvas->rep()->clip_.width = (unsigned short)canvas->rep()->pwidth_;
-    canvas->rep()->clip_.height = (unsigned short)canvas->rep()->pheight_;
-    canvas->rep()->xdrawable_ = canvas->rep()->copybuffer_;
+    canvas->double_buffer();
 }
 
 void OverlayViewer::Resize() 
@@ -181,14 +174,14 @@ void OverlayViewer::Resize()
 
 void OverlayViewer::StartBuffering() 
 {
-    canvas->rep()->xdrawable_ = canvas->rep()->drawbuffer_;
+    canvas->start_buffering();
 }
 
 void OverlayViewer::FinishBuffering(boolean refresh_needed) 
 {
     if (refresh_needed)
-	canvas->rep()->swapbuffers();
-    canvas->rep()->xdrawable_ = canvas->rep()->copybuffer_;
+	canvas->present();
+    canvas->finish_buffering();
 }
 
 void OverlayViewer::UseTool (Tool* t, Event& e) {

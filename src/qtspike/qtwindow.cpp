@@ -245,10 +245,10 @@ void WindowWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
     if (window_ == nullptr) return;
     CanvasRep& c = *window_->rep()->canvas_->rep();
-    if (c.image_.isNull()) {
+    if (c.shown().isNull()) {
         p.fillRect(rect(), Qt::white);
     } else {
-        p.drawImage(0, 0, c.image_);
+        p.drawImage(0, 0, c.shown());
     }
 }
 
@@ -567,17 +567,10 @@ static void grab_if_asked(Window* w) {
 void Window::repair() {
     WindowRep& w = *rep_;
     CanvasRep& c = *w.canvas_->rep();
-    if (!c.damaged_ || w.widget_ == nullptr) return;
-    c.damaged_ = false;
-    c.fit_image();
-    QPainter p(&c.image_);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRectF(0, 0, c.pwidth_, c.pheight_), background_of(w));
-    c.painter_ = &p;
+    if (w.widget_ == nullptr || !w.canvas_->start_repair()) return;
+    c.painter_->fillRect(QRectF(0, 0, c.pwidth_, c.pheight_), background_of(w));
     w.glyph_->draw(w.canvas_, w.allocation_);
-    c.painter_ = nullptr;
-    p.end();
-    w.widget_->update();
+    w.canvas_->finish_repair();
     grab_if_asked(this);
 }
 

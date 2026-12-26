@@ -33,7 +33,6 @@
 #include <Unidraw/Graphic/graphic.h>
 
 #include <InterViews/canvas.h>
-#include <IV-X11/xcanvas.h>
 #include <IV-2_6/InterViews/painter.h>
 
 /*****************************************************************************/
@@ -46,8 +45,7 @@ void OverlayDamage::DrawAreas () {
     BoxObj b, *a;
     Iterator i;
 
-    CanvasRep* c = _canvas->rep();
-    c->xdrawable_ = c->drawbuffer_;
+    _canvas->start_buffering();
     for (FirstArea(i); !Done(i); Next(i)) {
         a = GetArea(i); 
         b = *a - visible;
@@ -58,15 +56,9 @@ void OverlayDamage::DrawAreas () {
     for (FirstArea(i); !Done(i); Next(i)) {
         a = GetArea(i); 
         b = *a - visible;
-
-	Coord x = b._left;
-	Coord y = _canvas->Height()-b._top-1;
-	Coord w = b._right-b._left+1;
-	Coord h = b._top-b._bottom+1;
-	XCopyArea(c->dpy(), c->drawbuffer_, c->copybuffer_, c->copygc_,
-		  x, y, w, h, x, y);
+	_canvas->present(b._left, b._bottom, b._right, b._top);
     }
-    c->xdrawable_ = c->copybuffer_;
+    _canvas->finish_buffering();
 }    
 
 

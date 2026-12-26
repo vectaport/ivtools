@@ -33,8 +33,9 @@ public:
 };
 
 /* A QPainter on the canvas's pixels for one drawing call: the active one
- * during a repair, else a fresh one on the back buffer, which then asks the
- * widget to show the result. */
+ * during a repair, confined to the damage and shown by finish_repair(), else
+ * a fresh one on the back buffer, shown at once or, while buffering, when it
+ * is presented. */
 class Surface {
 public:
     Surface(Canvas* c, const PainterRep* r) : rep_(c != nil ? c->rep() : nullptr) {
@@ -48,15 +49,19 @@ public:
             p_ = &own_;
         }
         p_->setRenderHint(QPainter::Antialiasing, false);
-        if (r->clipped) p_->setClipRect(r->clip);
-        else p_->setClipping(false);
+        if (rep_->repairing_) {
+            p_->setClipRect(rep_->damage_rect());
+            if (r->clipped) p_->setClipRect(r->clip, Qt::IntersectClip);
+        } else if (r->clipped) {
+            p_->setClipRect(r->clip);
+        }
         if (r->x_or) p_->setCompositionMode(QPainter::RasterOp_SourceXorDestination);
     }
     ~Surface() {
         if (p_ == nullptr) return;
         if (p_ == &own_) {
             own_.end();
-            if (rep_->widget_ != nullptr) rep_->widget_->update();
+            rep_->show();
         } else {
             p_->restore();
         }

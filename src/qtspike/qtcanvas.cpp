@@ -14,6 +14,9 @@
 #include "qtcanvasrep.h"
 #include "qtresources.h"
 
+#include <algorithm>
+#include <cmath>
+
 QPointF CanvasRep::map(float x, float y) const {
     float tx, ty;
     transformers_.back().transform(x, y, tx, ty);
@@ -23,12 +26,33 @@ QPointF CanvasRep::map(float x, float y) const {
 void CanvasRep::apply_clip() {
     if (painter_ == nullptr) return;
     const Clip& c = clips_.back();
-    if (c.on) {
+    if (repairing_) {
+        painter_->setClipRect(damage_rect());
+        if (c.on) painter_->setClipPath(c.path, Qt::IntersectClip);
+    } else if (c.on) {
         painter_->setClipPath(c.path);
     } else {
         painter_->setClipping(false);
     }
 }
+
+QRect CanvasRep::damage_rect() const {
+    int l = int(std::lround(damage_l_ / points_per_pixel_));
+    int b = int(std::lround(damage_b_ / points_per_pixel_));
+    int r = int(std::lround(damage_r_ / points_per_pixel_));
+    int t = int(std::lround(damage_t_ / points_per_pixel_));
+    return QRect(l, pheight_ - t, r - l, t - b) & QRect(0, 0, pwidth_, pheight_);
+}
+
+void CanvasRep::show() {
+    if (widget_ != nullptr && !buffering_) widget_->update();
+}
+
+void CanvasRep::show(const QRect& r) {
+    if (widget_ != nullptr && !buffering_) widget_->update(r);
+}
+
+const QImage& CanvasRep::shown() const { return buffering_ ? shown_ : image_; }
 
 Canvas::Canvas() { rep_ = new CanvasRep; }
 Canvas::~Canvas() { delete rep_; }
@@ -190,32 +214,138 @@ void Canvas::pop_clipping() {
 void Canvas::front_buffer() { }
 void Canvas::back_buffer() { }
 
-/* damage: the spike redraws the whole canvas on any damage */
-void Canvas::damage(const Extension&) { damage_all(); }
-void Canvas::damage(Coord, Coord, Coord, Coord) { damage_all(); }
-boolean Canvas::damaged(const Extension&) const { return true; }
-boolean Canvas::damaged(Coord, Coord, Coord, Coord) const { return true; }
-
-void Canvas::damage_area(Extension& ext) {
-    ext.set_xy(nil, 0, 0, width(), height());
+/* Damage is in untransformed canvas coordinates, one rectangle around all of
+ * it, widened to whole pixels.  An unbuffered canvas keeps none: its widget
+ * redraws everything in paintEvent(). */
+void Canvas::damage(const Extension& e) {
+    damage(e.left(), e.bottom(), e.right(), e.top());
 }
 
-void Canvas::damage_all() {
-    if (rep_->buffered_) {
-        bool first = !rep_->damaged_;
-        rep_->damaged_ = true;
-        if (first && rep_->on_damage_) rep_->on_damage_();
-    } else if (rep_->widget_ != nullptr) {
-        rep_->widget_->update();
+void Canvas::damage(Coord l, Coord b, Coord r, Coord t) {
+    CanvasRep& c = *rep_;
+    if (!c.buffered_) {
+        if (c.widget_ != nullptr) c.widget_->update();
+        return;
+    }
+    float ppp = c.points_per_pixel_;
+    l = std::floor(l / ppp) * ppp;
+    b = std::floor(b / ppp) * ppp;
+    r = std::ceil(r / ppp) * ppp;
+    t = std::ceil(t / ppp) * ppp;
+    bool first = !c.damaged_;
+    c.damage_l_ = first ? l : std::min(c.damage_l_, l);
+    c.damage_b_ = first ? b : std::min(c.damage_b_, b);
+    c.damage_r_ = first ? r : std::max(c.damage_r_, r);
+    c.damage_t_ = first ? t : std::max(c.damage_t_, t);
+    c.damaged_ = true;
+    if (first && c.on_damage_) c.on_damage_();
+}
+
+boolean Canvas::damaged(const Extension& e) const {
+    return damaged(e.left(), e.bottom(), e.right(), e.top());
+}
+
+boolean Canvas::damaged(Coord l, Coord b, Coord r, Coord t) const {
+    CanvasRep& c = *rep_;
+    return !c.buffered_ || (
+        c.damaged_ && l < c.damage_r_ && r > c.damage_l_ &&
+        b < c.damage_t_ && t > c.damage_b_
+    );
+}
+
+void Canvas::damage_area(Extension& ext) {
+    CanvasRep& c = *rep_;
+    if (c.buffered_) {
+        ext.set_xy(nil, c.damage_l_, c.damage_b_, c.damage_r_, c.damage_t_);
+    } else {
+        ext.set_xy(nil, 0, 0, width(), height());
     }
 }
 
+void Canvas::damage_all() { damage(0, 0, width(), height()); }
+
 boolean Canvas::any_damage() const { return rep_->damaged_; }
-void Canvas::restrict_damage(const Extension&) { }
-void Canvas::restrict_damage(Coord, Coord, Coord, Coord) { }
-void Canvas::redraw(Coord, Coord, Coord, Coord) { damage_all(); }
+
+void Canvas::restrict_damage(const Extension& e) {
+    restrict_damage(e.left(), e.bottom(), e.right(), e.top());
+}
+
+void Canvas::restrict_damage(Coord l, Coord b, Coord r, Coord t) {
+    if (!rep_->buffered_) return;
+    rep_->damaged_ = false;
+    damage(l, b, r, t);
+    if (rep_->repairing_) rep_->apply_clip();
+}
+
+/* the image already holds undamaged pixels, so showing them is enough */
+void Canvas::redraw(Coord l, Coord b, Coord r, Coord t) {
+    if (rep_->buffered_ && !rep_->damaged_) {
+        present(to_pixels(l), to_pixels(b), to_pixels(r) - 1, to_pixels(t) - 1);
+    } else {
+        damage(l, b, r, t);
+    }
+}
+
 void Canvas::repair() {
     if (rep_->window_ != nullptr && rep_->damaged_) rep_->window_->repair();
+}
+
+/* Drawing always goes to image_.  While buffering, the widget copies shown_
+ * instead, so a repaint Qt delivers in between shows nothing unfinished. */
+void Canvas::double_buffer() { rep_->fit_image(); }
+
+void Canvas::start_buffering() {
+    if (rep_->buffering_) return;
+    rep_->shown_ = rep_->image_;
+    rep_->buffering_ = true;
+}
+
+void Canvas::finish_buffering() {
+    rep_->buffering_ = false;
+    rep_->shown_ = QImage();
+}
+
+void Canvas::present() {
+    if (rep_->buffering_) rep_->shown_ = rep_->image_;
+    if (rep_->widget_ != nullptr) rep_->widget_->update();
+}
+
+void Canvas::present(PixelCoord l, PixelCoord b, PixelCoord r, PixelCoord t) {
+    CanvasRep& c = *rep_;
+    if (r < l || t < b) return;
+    QRect area(l, c.pheight_ - t - 1, r - l + 1, t - b + 1);
+    if (c.buffering_) {
+        if (c.shown_.size() != c.image_.size()) {   /* resized since */
+            present();
+            return;
+        }
+        QPainter p(&c.shown_);
+        p.setClipRect(area);
+        p.drawImage(0, 0, c.image_);
+    }
+    if (c.widget_ != nullptr) c.widget_->update(area);
+}
+
+boolean Canvas::start_repair() {
+    CanvasRep& c = *rep_;
+    if (!c.damaged_) return false;
+    c.fit_image();
+    if (!c.repair_.isActive()) c.repair_.begin(&c.image_);
+    c.repair_.setRenderHint(QPainter::Antialiasing);
+    c.painter_ = &c.repair_;
+    c.repairing_ = true;
+    c.apply_clip();
+    return true;
+}
+
+void Canvas::finish_repair() {
+    CanvasRep& c = *rep_;
+    if (!c.repairing_) return;
+    c.painter_ = nullptr;
+    c.repair_.end();
+    c.repairing_ = false;
+    c.damaged_ = false;
+    c.show(c.damage_rect());
 }
 
 CanvasLocation Canvas::status() const { return Canvas::mapped; }

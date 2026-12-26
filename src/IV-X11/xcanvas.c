@@ -1094,6 +1094,57 @@ void Canvas::repair() {
     c.clear_damage();
 }
 
+/*
+ * A double-buffered canvas draws on xdrawable_, which is copybuffer_, the
+ * window, except while buffering, when it is drawbuffer_, the pixmap.
+ */
+
+void Canvas::double_buffer() {
+    CanvasRep& c = *rep();
+    c.unbind();
+    c.bind(true);
+    c.clip_.x = 0;
+    c.clip_.y = 0;
+    c.clip_.width = (unsigned short)c.pwidth_;
+    c.clip_.height = (unsigned short)c.pheight_;
+    c.xdrawable_ = c.copybuffer_;
+}
+
+void Canvas::start_buffering() {
+    CanvasRep& c = *rep();
+    if (c.copybuffer_ != CanvasRep::unbound) {
+	c.xdrawable_ = c.drawbuffer_;
+    }
+}
+
+void Canvas::finish_buffering() {
+    CanvasRep& c = *rep();
+    if (c.copybuffer_ != CanvasRep::unbound) {
+	c.xdrawable_ = c.copybuffer_;
+    }
+}
+
+void Canvas::present() {
+    present(0, 0, pwidth() - 1, pheight() - 1);
+}
+
+void Canvas::present(
+    PixelCoord left, PixelCoord bottom, PixelCoord right, PixelCoord top
+) {
+    CanvasRep& c = *rep();
+    if (c.copybuffer_ == CanvasRep::unbound || right < left || top < bottom) {
+	return;
+    }
+    int y = c.pheight_ - top - 1;
+    XCopyArea(
+	c.dpy(), c.drawbuffer_, c.copybuffer_, c.copygc_,
+	left, y, right - left + 1, top - bottom + 1, left, y
+    );
+}
+
+boolean Canvas::start_repair() { return rep()->start_repair(); }
+void Canvas::finish_repair() { rep()->finish_repair(); }
+
 /* class CanvasRep */
 
 /*
