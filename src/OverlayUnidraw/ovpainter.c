@@ -35,19 +35,15 @@
 #include <Unidraw/Graphic/rasterrect.h>
 
 #include <InterViews/canvas.h>
+#include <InterViews/color.h>
+#include <InterViews/display.h>
 #include <InterViews/raster.h>
 #include <InterViews/transformer.h>
 #include <InterViews/session.h>
 
 #include <OS/table.h>
+#include <OS/table2.h>
 #include <OS/math.h>
-
-#include <IV-X11/Xlib.h>
-#include <IV-X11/Xutil.h>
-#include <IV-X11/xcanvas.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xpainter.h>
-#include <IV-X11/xraster.h>
 
 #include <assert.h>
 #include <iostream.h>
@@ -223,7 +219,7 @@ static void TransformedInfo(
 //: in-memory image object for large-image handling.
 class OvMemoryImage : public OvRestrictedImage {
 public:
-    OvMemoryImage(XImage*);
+    OvMemoryImage(const Raster*);
     virtual ~OvMemoryImage();
 
     virtual unsigned long Peek(IntCoord x, IntCoord y);
@@ -231,36 +227,80 @@ public:
     virtual int Width() const;
     virtual int Height() const;
 protected:
-    XImage* _image;
+    const Raster* _raster;
 };
 
-OvMemoryImage::OvMemoryImage(XImage* i) : _image(i) {
+OvMemoryImage::OvMemoryImage(const Raster* r) : _raster(r) {
 }
 
 OvMemoryImage::~OvMemoryImage() {
 }
 
 int OvMemoryImage::Width() const {
-    return _image->width;
+    return _raster->pwidth();
 }
 
 int OvMemoryImage::Height() const {
-    return _image->height;
+    return _raster->pheight();
 }
 
 unsigned long OvMemoryImage::Peek(IntCoord x, IntCoord y) {
-    return XGetPixel(_image, x, y);
+    return _raster->peek_pixel(x, Height() - 1 - y);
 }
 
-static void DrawSourceTransformedImage (
-    XImage* s, int sx0, int sy0,
-    XImage* m, int mx0, int my0,
-    XDrawable d, unsigned int height, int dx0, int dy0,
-    boolean stencil, unsigned long fg, unsigned long bg,
-    XDisplay* display, GC gc, const Transformer* matrix,
-    int xmin, int ymin, int xmax, int ymax
+/* set a pixel counted down from the top, if it is on the raster */
+static inline void PutPixel(
+    Raster* d, int width, int height, int x, int y, unsigned long pixel
 ) {
-    unsigned long lastdrawnpixel = fg;
+    if (x >= 0 && x < width && y >= 0 && y < height) {
+        d->poke_pixel(x, height - 1 - y, pixel);
+    }
+}
+
+static inline int div_up(long a, long b) { // b > 0
+    return int(a > 0 ? (a + b - 1) / b : -(-a / b));
+}
+
+/* Fill a convex quadrilateral by X's rule: a pixel is in if its point is
+ * inside, or on a left or top edge. */
+static void FillQuad(
+    Raster* d, int width, int height, const int x[4], const int y[4],
+    unsigned long pixel
+) {
+    int ymin = Math::max(0, Math::min(y[0], y[1], y[2], y[3]));
+    int ymax = Math::min(height, Math::max(y[0], y[1], y[2], y[3]));
+    for (int yy = ymin; yy < ymax; ++yy) {
+        int left = width, right = 0;
+        for (int i = 0; i < 4; ++i) {
+            int a = i, b = (i + 1) % 4;
+            if (y[a] > y[b]) {
+                a = b; b = i;
+            }
+            if (yy >= y[a] && yy < y[b]) {
+                int xx = x[a] + div_up(
+                    long(yy - y[a]) * (x[b] - x[a]), y[b] - y[a]
+                );
+                left = Math::min(left, xx);
+                right = Math::max(right, xx);
+            }
+        }
+        for (int xx = left; xx < right; ++xx) {
+            PutPixel(d, width, height, xx, yy, pixel);
+        }
+    }
+}
+
+/* Draw the pixels of s in rows ymin to ymax and columns xmin to xmax, each
+ * run of one value as a transformed rectangle; bg stands for any pixel that
+ * is off s. */
+static void DrawSourceTransformedImage (
+    const Raster* s, Raster* d, int dx0, int dy0, unsigned long bg,
+    const Transformer* matrix, int xmin, int ymin, int xmax, int ymax
+) {
+    int swidth = s->pwidth();
+    int sheight = s->pheight();
+    int width = d->pwidth();
+    int height = d->pheight();
 
     for (int xx = xmin; xx <= xmax; ++xx) {
         float lx, ly;
@@ -274,51 +314,43 @@ static void DrawSourceTransformedImage (
         int ilx = 0, ily = 0;
         int irx = 0, iry = 0;
         boolean lastmask = false, mask;
-        unsigned long lastpixel = fg, pixel, source;
+        unsigned long lastpixel = bg, pixel;
         for (int yy = ymin; yy <= ymax+1; ++yy) {
-            mask = (
-                yy <= ymax
-                && (m == nil || XGetPixel(m, xx-mx0, m->height-1-(yy-my0)))
-            );
-            if (
-                yy<sy0 || yy>=sy0+s->height || xx<sx0 || xx>=sx0+s->width
-            ) {
-                source = bg;
+            mask = yy <= ymax;
+            if (yy<0 || yy>=sheight || xx<0 || xx>=swidth) {
+                pixel = bg;
             } else {
-                source = XGetPixel(s, xx-sx0, s->height-1-(yy-sy0));
-            }
-            if (stencil) {
-                pixel = (source != 0) ? fg : bg;
-            } else {
-                pixel = source;
+                pixel = s->peek_pixel(xx, yy);
             }
             if (mask != lastmask || lastmask && pixel != lastpixel) {
                 int iilx = pround(lx), iily = pround(ly);
                 int iirx = pround(rx), iiry = pround(ry);
                 if (lastmask) {
-                    if (lastpixel != lastdrawnpixel) {
-                        XSetForeground(display, gc, lastpixel);
-                        lastdrawnpixel = lastpixel;
-                    }
                     if (
                         (ilx==iilx || ily==iily) && (irx==ilx || iry==ily)
                     ) {
-                        XFillRectangle(
-                            display, d, gc,
-                            Math::min(ilx, iirx) - dx0,
-                            height - (Math::max(ily, iiry) - dy0),
-                            Math::abs(ilx - iirx), Math::abs(ily - iiry)
+                        int l = Math::max(0, Math::min(ilx, iirx) - dx0);
+                        int r = Math::min(width, Math::max(ilx, iirx) - dx0);
+                        int t = Math::max(
+                            0, height - (Math::max(ily, iiry) - dy0)
                         );
+                        int b = Math::min(
+                            height, height - (Math::min(ily, iiry) - dy0)
+                        );
+                        for (int v = t; v < b; ++v) {
+                            for (int u = l; u < r; ++u) {
+                                PutPixel(d, width, height, u, v, lastpixel);
+                            }
+                        }
                     } else {
-                        XPoint v[4];
-                        v[0].x = ilx-dx0; v[0].y = height - (ily-dy0);
-                        v[1].x = iilx-dx0; v[1].y = height - (iily-dy0);
-                        v[2].x = iirx-dx0; v[2].y = height - (iiry-dy0);
-                        v[3].x = irx-dx0; v[3].y = height - (iry-dy0);
-                        XFillPolygon(
-                            display, d, gc,
-                            v, 4, Convex, CoordModeOrigin
-                        );
+                        int vx[4] = {
+                            ilx-dx0, iilx-dx0, iirx-dx0, irx-dx0
+                        };
+                        int vy[4] = {
+                            height - (ily-dy0), height - (iily-dy0),
+                            height - (iiry-dy0), height - (iry-dy0)
+                        };
+                        FillQuad(d, width, height, vx, vy, lastpixel);
                     }
                 }
                 ilx = iilx; ily = iily;
@@ -330,137 +362,15 @@ static void DrawSourceTransformedImage (
             rx += dx; ry += dy;
         }
     }
-    XSetForeground(display, gc, fg);
 }
 
 
 // ---------------------------------------------------------------------------
 
-
-class ImageHolder {
-public:
-    ImageHolder();
-    ~ImageHolder();
-
-    XImage* _image;
-    boolean _shared_memory;
-#ifdef XSHM
-    XShmSegmentInfo _shminfo;
-#endif
+// a rectangle of the canvas, y counted up from the bottom
+struct PixelBox {
+    IntCoord x, y, width, height;
 };
-
-ImageHolder::ImageHolder() : _image(nil), _shared_memory(false) {
-}
-
-ImageHolder::~ImageHolder() {
-    XDestroyImage(_image);
-
-#ifdef XSHM
-    if (_shared_memory) {
-        Display& d = *Session::instance()->default_display();
-        RasterRep::free_shared_memory(d, _shminfo);
-    }
-#endif
-}
-
-
-declareTable(ImageTable,Pixmap,ImageHolder*)
-implementTable(ImageTable,Pixmap,ImageHolder*)
-
-class ImageCache {
-public:
-    ImageCache();
-    ~ImageCache();
-
-    XImage* get(const Raster* r);
-    XImage* get(
-        Display&, Pixmap, int width, int height, const Raster* r = nil
-    );
-    void remove(Pixmap);
-
-protected:
-    ImageTable _table;
-};
-
-
-static ImageCache* icache_;
-
-ImageCache::ImageCache() : _table(100) {
-}
-
-ImageCache::~ImageCache() {
-    TableIterator(ImageTable) i(_table);
-    for (; i.more(); i.next()) {
-        delete i.cur_value();
-    }
-}
-
-XImage* ImageCache::get(
-    Display& d, Pixmap pix, int width, int height, const Raster* ras
-) {
-    XImage* ret = nil;
-
-    if (ras && (pix == ras->rep()->pixmap_)) {
-        ret = ras->rep()->image_;
-    }
-    else {
-        ImageHolder* ih = nil;
-        if (!_table.find(ih, pix)) {
-            XDisplay* dpy = d.rep()->display_;
-            ih = new ImageHolder;
-
-#ifdef XSHM
-            RasterRep::init_shared_memory(
-                ih->_shared_memory, d, ih->_shminfo, width, height, ih->_image,
-                pix
-            );
-#endif
-
-            if (!ih->_shared_memory) {
-                ih->_image = XGetImage(
-                    dpy, pix, 0, 0, width, height, AllPlanes, ZPixmap
-                );
-            }
-
-            _table.insert(pix, ih);
-        }
-        ret = ih->_image;
-    }
-
-    return ret;
-}
-
-XImage* ImageCache::get(const Raster* r) {
-    RasterRep* srep = r->rep();
-    return get(
-        *srep->display_, srep->pixmap_, srep->pwidth_, srep->pheight_, r
-    );
-}
-
-void ImageCache::remove(Pixmap p) {
-    ImageHolder* doomed;
-    if (_table.find(doomed, p)) {
-        _table.remove(p);
-        delete doomed;
-    }
-}
-
-
-// ---------------------------------------------------------------------------
-
-// return the bounding box of the intersection of an axis aligned rectangle
-// and a polygon region
-
-static void BoundingRectIntersect(
-  const XRectangle& r1, const Region& r2, XRectangle& ins
-) {
-    Region tmp = XCreateRegion();
-    XUnionRectWithRegion((XRectangle*)&r1, tmp, tmp);
-    XIntersectRegion(r2, tmp, tmp);
-
-    XClipBox(tmp, &ins);
-    XDestroyRegion(tmp);
-}
 
 
 static inline void check_dim(IntCoord& w, IntCoord& h) {
@@ -474,10 +384,10 @@ static inline void check_dim(IntCoord& w, IntCoord& h) {
 }
 
 
-static Pixmap CreateSourceClippedRaster(
-    const Mapper& mpr, unsigned long fg, unsigned long bg, Display& d, 
-    const Raster* r, Pixmap smap, IntCoord swidth, IntCoord sheight, 
-    const Transformer& tx, XRectangle* bb, IntCoord& dwidth, IntCoord& dheight
+static Raster* CreateSourceClippedRaster(
+    const Mapper& mpr, unsigned long bg, const Raster* source,
+    const Transformer& tx, const PixelBox* bb, IntCoord& dwidth,
+    IntCoord& dheight
 ) {
     float llx, lux, rlx, rux;
     float lly, luy, rly, ruy;
@@ -499,40 +409,27 @@ static Pixmap CreateSourceClippedRaster(
     ymin = pround(Math::min(lly, luy, rly, ruy));
     ymax = pround(Math::max(lly, luy, rly, ruy)) - 1;
 
-    DisplayRep& dr = *d.rep();
-    XDisplay* dpy = dr.display_;
-
-    XImage* source = icache_->get(d, smap, swidth, sheight, r);
-
     dwidth = bb->width;
     dheight = bb->height;
 
     check_dim(dwidth, dheight);
 
-    Pixmap dmap = XCreatePixmap(
-        dpy, dr.root_, dwidth, dheight, dr.default_visual_->depth()
-    );
-    GC xgc = XCreateGC(dpy, dmap, 0, nil);
+    Raster* dmap = new Raster(dwidth, dheight);
 
     DrawSourceTransformedImage(
-        source, 0, 0,
-        nil, 0, 0,
-        dmap, dheight, bb->x, bb->y,
-        false, fg, bg,
-        dpy, xgc, &tx,
+        source, dmap, bb->x, bb->y, bg, &tx,
         xmin - 1, ymin - 1, xmax + 1, ymax + 1  // out of range is ok
     );
 
-    XFreeGC(dpy, xgc);
+    dmap->freeze();
     return dmap;
 }
 
 
-static Pixmap CreateSourceRaster(
-    const Mapper& mpr, unsigned long fg, unsigned long bg, Display& d, 
-    const Raster* r, Pixmap smap, IntCoord swidth, IntCoord sheight, 
-    const Transformer& tx, IntCoord& xmin, IntCoord& ymin, IntCoord& dwidth, 
-    IntCoord& dheight
+static Raster* CreateSourceRaster(
+    const Mapper& mpr, unsigned long bg, const Raster* source,
+    IntCoord swidth, IntCoord sheight, const Transformer& tx,
+    IntCoord& xmin, IntCoord& ymin, IntCoord& dwidth, IntCoord& dheight
 ) {
     Transformer v(tx);
 
@@ -546,56 +443,22 @@ static Pixmap CreateSourceRaster(
 
     check_dim(dwidth, dheight);
 
-    DisplayRep& dr = *d.rep();
-    XDisplay* dpy = dr.display_;
-
-    XImage* source = icache_->get(d, smap, swidth, sheight, r);
-
-    Pixmap dmap = XCreatePixmap(
-        dpy, dr.root_, dwidth, dheight, dr.default_visual_->depth()
-    );
-    GC xgc = XCreateGC(dpy, dmap, 0, nil);
+    Raster* dmap = new Raster(dwidth, dheight);
 
     DrawSourceTransformedImage(
-        source, 0, 0,
-        nil, 0, 0,
-        dmap, dheight, dxmin, dymin,
-        false, fg, bg,
-        dpy, xgc, &v,
-        0, 0, swidth - 1, sheight - 1
+        source, dmap, dxmin, dymin, bg, &v, 0, 0, swidth - 1, sheight - 1
     );
 
-    XFreeGC(dpy, xgc);
+    dmap->freeze();
     return dmap;
 }
 
 
-static Pixmap DrawDestTransformedImage(
-    Display& d, OvRestrictedImage& img, const Transformer& tx, 
+static Raster* DrawDestTransformedImage(
+    OvRestrictedImage& img, const Transformer& tx,
     IntCoord dwidth, IntCoord dheight, IntCoord dx0, IntCoord dy0
 ) {
-    DisplayRep& dr = *d.rep();
-    XDisplay* dpy = d.rep()->display_;
-
-    Pixmap map = XCreatePixmap(
-        dpy, dr.root_, dwidth, dheight, dr.default_visual_->depth()
-    );
-    GC xgc = XCreateGC(dpy, map, 0, nil);
-
-    XImage* dest = nil;
-    boolean shared_mem = false;
-#ifdef XSHM
-    XShmSegmentInfo shminfo;
-    RasterRep::init_shared_memory(
-        shared_mem, d, shminfo, dwidth, dheight, dest, map
-    );
-#endif
-
-    if (!shared_mem) {
-        dest = XGetImage(
-            dpy, map, 0, 0, dwidth, dheight, AllPlanes, ZPixmap
-        );
-    }
+    Raster* map = new Raster(dwidth, dheight);
 
     int sx0 = 0;
     int sy0 = 0;
@@ -614,34 +477,21 @@ static Pixmap DrawDestTransformedImage(
                 sx >= 0 && sx < img.Width() &&
                 sy >= 0 && sy < img.Height()
             ) {
-                XPutPixel(
-                    dest, dx, dheight - 1 - dy,
-                    img.Peek(sx, img.Height() - 1 - sy)
-                );
+                map->poke_pixel(dx, dy, img.Peek(sx, img.Height() - 1 - sy));
             }
             tx1 = tx1 + delta_x;
             ty1 = ty1 + delta_y;
         }
     }
 
-    XPutImage(dpy, map, xgc, dest, 0, 0, 0, 0, dwidth, dheight);
-    XFreeGC(dpy, xgc);
-
-    XDestroyImage(dest);
-
-#ifdef XSHM
-    if (shared_mem) {
-        RasterRep::free_shared_memory(d, shminfo);
-    }
-#endif
-
+    map->freeze();
     return map;
 }
 
 
-static Pixmap CreateDestClippedRaster(
-    const Mapper& mpr, Display& dis, OvRestrictedImage& img, 
-    const Transformer& tx, XRectangle* bb, IntCoord& dwidth, IntCoord& dheight
+static Raster* CreateDestClippedRaster(
+    const Mapper& mpr, OvRestrictedImage& img,
+    const Transformer& tx, const PixelBox* bb, IntCoord& dwidth, IntCoord& dheight
 ) {
     Transformer v(tx);
 
@@ -663,13 +513,13 @@ static Pixmap CreateDestClippedRaster(
     check_dim(dwidth, dheight);
 
     return DrawDestTransformedImage(
-        dis, img, v, dwidth, dheight, xorig, yorig
+        img, v, dwidth, dheight, xorig, yorig
     );
 }
 
 
-static Pixmap CreateDestRaster(
-    const Mapper& mpr, Display& dis, OvRestrictedImage& img, 
+static Raster* CreateDestRaster(
+    const Mapper& mpr, OvRestrictedImage& img,
     const Transformer& tx, IntCoord& xmin, IntCoord& ymin, IntCoord& dwidth, 
     IntCoord& dheight
 ) {
@@ -694,7 +544,7 @@ static Pixmap CreateDestRaster(
     int dx0 = -dxmin;
     int dy0 = -dymin;
 
-    return DrawDestTransformedImage(dis, img, v, dwidth, dheight, dx0, dy0);
+    return DrawDestTransformedImage(img, v, dwidth, dheight, dx0, dy0);
 }
 
 static void TransformFromSource(
@@ -797,8 +647,8 @@ boolean RasterKey::operator ==(const RasterKey& r) const {
 
 // -------------------------------------------------------------------------
 
-declareTable2(OvPixmapTableBase,const Raster*,RasterKey,Pixmap)
-implementTable2(OvPixmapTableBase,const Raster*,RasterKey,Pixmap)
+declareTable2(OvPixmapTableBase,const Raster*,RasterKey,Raster*)
+implementTable2(OvPixmapTableBase,const Raster*,RasterKey,Raster*)
 
 class OvPixmapTable : public OvPixmapTableBase {
 public:
@@ -812,9 +662,6 @@ OvPixmapTable::OvPixmapTable(int size) : OvPixmapTableBase(size) {
 // having only one key we are forced to delete by iterating through the entire
 // table
 void OvPixmapTable::remove(const Raster* r) {
-    Display& d = *Session::instance()->default_display();
-    XDisplay* dpy = d.rep()->display_;
-
     OvPixmapTableBase_Entry** a;
     OvPixmapTableBase_Entry* e;
 
@@ -823,7 +670,7 @@ void OvPixmapTable::remove(const Raster* r) {
         while (e != nil) {
             if (e->key1_ == r) {
                 *a = e->chain_;
-                XFreePixmap(dpy, e->value_);
+                Resource::unref(e->value_);
                 delete e;
                 e = *a;
             } else {
@@ -834,7 +681,7 @@ void OvPixmapTable::remove(const Raster* r) {
                 } while (e != nil && (e->key1_ != r));
                 if (e != nil) {
                     prev->chain_ = e->chain_;
-                    XFreePixmap(dpy, e->value_);
+                    Resource::unref(e->value_);
                     delete e;
                     e = prev->chain_;
                 }
@@ -849,17 +696,17 @@ static OvPixmapTable* tx_pixmaps_;
 
 class SourceRep {
 public:
-    SourceRep(Pixmap, float hs, float vs, IntCoord w, IntCoord h);
+    SourceRep(const Raster*, float hs, float vs, IntCoord w, IntCoord h);
     ~SourceRep();
 
-    Pixmap map_;
+    const Raster* map_;
     float hscale_;
     float vscale_;
     IntCoord pwidth_;
     IntCoord pheight_;
 };
 
-SourceRep::SourceRep(Pixmap pm, float hs, float vs, IntCoord w, IntCoord h)
+SourceRep::SourceRep(const Raster* pm, float hs, float vs, IntCoord w, IntCoord h)
     : map_(pm), hscale_(hs), vscale_(vs), pwidth_(w), pheight_(h)
 {
 }
@@ -871,49 +718,44 @@ declareTable(OvSourceTable,const Raster*,SourceRep*)
 implementTable(OvSourceTable,const Raster*,SourceRep*)
 static OvSourceTable* source_table_;
 
-// swidth, sheight and key are always set
+// swidth and sheight are always set
 // if dpm is set then use that else either sri or spm will be set
 // if spm or sri is set then hscale, vscale will be set
 
 static void ImageSetup(
     const OverlayRaster* o_r, OverlayRasterRect* r_r, const Transformer& tx,
-    OvFileImage*& sri, Pixmap& spm, IntCoord& swidth, IntCoord& sheight, 
-    float& hscale, float& vscale, int& key, Pixmap& dpm
+    OvFileImage*& sri, const Raster*& spm, IntCoord& swidth, IntCoord& sheight,
+    float& hscale, float& vscale, const Raster*& dpm
 ) {
     const OverlayRaster* r = o_r ? o_r : r_r->GetOriginal();
-    Display* d = r->rep()->display_;
+    Display* d = Session::instance()->default_display();
     sri = nil;
     spm = dpm = nil;
 
-    key = ovtx_key(tx, r->width(), r->height());
-
-#if 0
-    if (key == 0) {  // no scale or rotation
-#else
     if (!(tx.Rotated() || tx.Scaled())) {
-#endif
-        if (!r->rep()->pixmap_) {
+        if (!r->allocated()) {
             r_r->load_image();
         }
-        dpm = r->rep()->pixmap_;
-        swidth = r->rep()->pwidth_;   
-        sheight = r->rep()->pheight_;   
+        dpm = r;
+        swidth = r->pwidth();
+        sheight = r->pheight();
 
     } else {  // rotated or scaled
 
         RasterKey rkey(tx, r->width(), r->height());
-        if (!tx_pixmaps_->find(dpm, r, rkey)) {
-            if (r->rep()->pixmap_) {
-                spm = r->rep()->pixmap_;
-                swidth = r->rep()->pwidth_;   
-                sheight = r->rep()->pheight_;   
+        Raster* cached;
+        if (!tx_pixmaps_->find(cached, r, rkey)) {
+            if (r->allocated()) {
+                spm = r;
+                swidth = r->pwidth();
+                sheight = r->pheight();
                 hscale = vscale = 1.;
             } else {
                 if (tx.Rotated()) {
                     r_r->load_image();
-                    spm = r->rep()->pixmap_;
-                    swidth = r->rep()->pwidth_;   
-                    sheight = r->rep()->pheight_;   
+                    spm = r;
+                    swidth = r->pwidth();
+                    sheight = r->pheight();
                     hscale = vscale = 1.;
                 } else {
                     // -- scaled only
@@ -931,9 +773,9 @@ static void ImageSetup(
                             sheight = sri->Height();
                         } else {
                             r_r->load_image();
-                            spm = r->rep()->pixmap_;
-                            swidth = r->rep()->pwidth_;   
-                            sheight = r->rep()->pheight_;   
+                            spm = r;
+                            swidth = r->pwidth();
+                            sheight = r->pheight();
                             hscale = vscale = 1.;
                         }
                     } else {
@@ -957,69 +799,69 @@ static void ImageSetup(
                             sheight = sri->Height();
                         } else {  // normal or zoomed in scale
                             r_r->load_image();
-                            spm = r->rep()->pixmap_;
-                            swidth = r->rep()->pwidth_;   
-                            sheight = r->rep()->pheight_;   
+                            spm = r;
+                            swidth = r->pwidth();
+                            sheight = r->pheight();
                             hscale = vscale = 1.;
                         }
                     }
                 }
             }
         } else {
-            swidth = r->rep()->pwidth_;   
-            sheight = r->rep()->pheight_;   
+            dpm = cached;
+            swidth = r->pwidth();
+            sheight = r->pheight();
         }
     }
 }
 
 
-static Pixmap DetermineImage(
-    const Mapper& mpr, unsigned long fg, unsigned long bg, 
+// free_raster says whether the result is the caller's to delete, or cached
+static const Raster* DetermineImage(
+    const Mapper& mpr, unsigned long bg,
     const OverlayRaster* o_r, OverlayRasterRect* r_r, 
-    const Transformer& tx, XRectangle* bb, 
-    boolean& free_pixmap, IntCoord& xmin, IntCoord& ymin, IntCoord& dwidth, 
+    const Transformer& tx, const PixelBox* bb,
+    boolean& free_raster, IntCoord& xmin, IntCoord& ymin, IntCoord& dwidth,
     IntCoord& dheight
 ) {
-    Pixmap map;
     const OverlayRaster* r = o_r ? o_r : r_r->GetOriginal();
-    Display& dis = *r->rep()->display_;
 
-    Pixmap spm = nil;
-    Pixmap dpm = nil;
+    const Raster* spm = nil;
+    const Raster* dpm = nil;
     IntCoord swidth, sheight;
     float hscale, vscale;
     OvFileImage* sri = nil;
-    int key;
 
     ImageSetup(
-        r, r_r, tx, sri, spm, swidth, sheight, hscale, vscale, key, dpm
+        r, r_r, tx, sri, spm, swidth, sheight, hscale, vscale, dpm
     );
 
     boolean from_source, over_maxpixels;
     TransformFromSource(swidth, sheight, tx, from_source, over_maxpixels);
 
+    Raster* map;
     if (dpm) {
-        map = dpm;
-        free_pixmap = false;
+        free_raster = false;
 
         TransformedInfo(
             &mpr, swidth, sheight, tx, &xmin, nil, &ymin, nil, &dwidth, 
             &dheight
         );
+        return dpm;
     } else if (sri) { // not rotated, hscale && vscale < 1
 
         if (over_maxpixels) {  // just do visable area
-            free_pixmap = true;
+            free_raster = true;
             map = CreateDestClippedRaster(
-                mpr, dis, *sri, tx, bb, dwidth, dheight 
+                mpr, *sri, tx, bb, dwidth, dheight
             );
 
             xmin = bb->x;
             ymin = bb->y;
         } else {
-            free_pixmap = false;
+            free_raster = false;
             map = CreateDestRaster(
-                mpr, dis, *sri, tx, xmin, ymin, dwidth, dheight
+                mpr, *sri, tx, xmin, ymin, dwidth, dheight
             );
 
             SourceRep* srep;
@@ -1034,6 +876,7 @@ static Pixmap DetermineImage(
             source_table_->insert(r,srep);
 
             RasterKey rkey(tx, r->width(), r->height());
+            Resource::ref(map);
             tx_pixmaps_->insert(r, rkey, map);
         }
 
@@ -1041,7 +884,7 @@ static Pixmap DetermineImage(
 
     } else {  // spm is set
 
-        if (r->rep()->pixmap_) {  // this raster has no need for source_table
+        if (r->allocated()) {  // this raster has no need for source_table
             SourceRep* srep;
             if (source_table_->find(srep, r)) {
                 source_table_->remove(r);
@@ -1054,16 +897,15 @@ static Pixmap DetermineImage(
         Transformer stx(m00/hscale, m01, m10, m11/vscale, m20, m21);
 
         if (over_maxpixels) {  // just do visable area
-            free_pixmap = true;
+            free_raster = true;
             if (from_source) {
                 map = CreateSourceClippedRaster(
-                    mpr, fg, bg, dis, r, spm, swidth, sheight, stx, bb, dwidth,
-                    dheight
+                    mpr, bg, spm, stx, bb, dwidth, dheight
                 );
             } else {
-                OvMemoryImage mem(icache_->get(dis, spm, swidth, sheight, r));
+                OvMemoryImage mem(spm);
                 map = CreateDestClippedRaster(
-                    mpr, dis, mem, stx, bb, dwidth, dheight
+                    mpr, mem, stx, bb, dwidth, dheight
                 );
             }
 
@@ -1072,21 +914,22 @@ static Pixmap DetermineImage(
 
         } else {  // full image
 
-            free_pixmap = false;
+            free_raster = false;
 
             if (from_source) {
                map = CreateSourceRaster(
-                   mpr, fg, bg, dis, r, spm, swidth, sheight, stx, xmin, 
-                   ymin, dwidth, dheight
+                   mpr, bg, spm, swidth, sheight, stx, xmin, ymin,
+                   dwidth, dheight
                );
             } else {  // from destination
-                OvMemoryImage mem(icache_->get(dis, spm, swidth, sheight,r));
+                OvMemoryImage mem(spm);
                 map = CreateDestRaster(
-                    mpr, dis, mem, stx, xmin, ymin, dwidth, dheight
+                    mpr, mem, stx, xmin, ymin, dwidth, dheight
                 );
             }
 
             RasterKey rkey(tx, r->width(), r->height());
+            Resource::ref(map);
             tx_pixmaps_->insert(r, rkey, map);
         }
     }
@@ -1118,10 +961,6 @@ void OverlayPainter::DoRasterRect(
     const OverlayRaster* r = o_r ? o_r : r_r->GetOriginal();
     r_r->damage_flush();  // was r->flush()
 
-    if (!icache_) {
-        icache_ = new ImageCache();
-    }
-
     if (!source_table_) {
         source_table_ = new OvSourceTable(1024);
     }
@@ -1135,179 +974,50 @@ void OverlayPainter::DoRasterRect(
     IntCoord rw = (unsigned int)r->pwidth();
     IntCoord rh = (unsigned int)r->pheight();
 
-    IntCoord x1, y1, x2, y2, x3, y3, x4, y4;
-    MapRoundUp(c, x, y, x1, y1);             
-    MapRoundUp(c, x, y + rh, x2, y2);        
-    MapRoundUp(c, x + rw, y + rh, x3, y3);   
-    MapRoundUp(c, x + rw, y, x4, y4);
-
-    XPoint rast_area[4];
-    rast_area[0].x = x1; rast_area[0].y = y1;
-    rast_area[1].x = x2; rast_area[1].y = y2;
-    rast_area[2].x = x3; rast_area[2].y = y3;
-    rast_area[3].x = x4; rast_area[3].y = y4;
-    Region rg = XPolygonRegion(rast_area, 4, EvenOddRule);
+    IntCoord rx[4], ry[4];
+    MapRoundUp(c, x, y, rx[0], ry[0]);
+    MapRoundUp(c, x, y + rh, rx[1], ry[1]);
+    MapRoundUp(c, x + rw, y + rh, rx[2], ry[2]);
+    MapRoundUp(c, x + rw, y, rx[3], ry[3]);
 
     static const Transformer tt;
     const Transformer* tmatrix = GetTransformer() ? GetTransformer() : &tt;
 
-    XRectangle bb;
+    PixelBox bb;
+    IntCoord top;
+    RasterBounds(c, rx, ry, 4, bb.x, top, bb.width, bb.height);
+    bb.y = c->pheight() - 1 - (top + bb.height);
 
-    if (Rep()->clipped) {
-        BoundingRectIntersect(Rep()->xclip[0], rg, bb);
-	// cerr << "used clipbox of " 
-	     // << Rep()->xclip[0].x << "," << Rep()->xclip[0].y << ","
-	     // << Rep()->xclip[0].width << "," << Rep()->xclip[0].height << "\n";
-    }
-    else {
-        XRectangle canvas_rect;
-        canvas_rect.x = 0;
-        canvas_rect.y = 0;
-        canvas_rect.height = c->pheight();
-        canvas_rect.width = c->pwidth();
-
-        BoundingRectIntersect(canvas_rect, rg, bb);
-    }
-
-    Region tmp = XCreateRegion();
-    XUnionRectWithRegion(&bb, tmp, tmp);
-    XIntersectRegion(rg, tmp, rg);
-    XDestroyRegion(tmp);
-
-    if (r_r && r_r->clippts()) {
+    std::vector<IntCoord> clipx, clipy;
+    if (r_r->clippts()) {
       MultiLineObj* mlo = r_r->clippts();
-      std::vector<XPoint> polypts(mlo->count());
+      clipx.resize(mlo->count());
+      clipy.resize(mlo->count());
       for (int i=0; i<mlo->count(); i++) {
-	IntCoord x, y;
-	MapRoundUp(c, mlo->x()[i], mlo->y()[i], x, y);
-	polypts[i].x = x;
-	polypts[i].y = y;
+	MapRoundUp(c, mlo->x()[i], mlo->y()[i], clipx[i], clipy[i]);
       }
-      Region poly = XPolygonRegion(&polypts[0], mlo->count(), EvenOddRule);
-      XIntersectRegion(rg, poly, rg);
-      XDestroyRegion(poly);
     }
 
-    boolean free_pmap;
+    boolean free_raster;
     IntCoord xmin, ymin;
-
-    // map from ul to ll and the X origin to IV origin
-    XRectangle iv_bb(bb);
-    iv_bb.y = bb.y + bb.height;
-    iv_bb.y = c->pheight() - 1 - iv_bb.y;
 
     IntCoord pwidth, pheight;
     IntCoord cx, cy;
     GetOrigin(cx, cy);
     Mapper mapper(cx, cy, x, y);
 
-    Pixmap dest = DetermineImage(
-        mapper, GetFgColor()->PixelValue(), GetBgColor()->PixelValue(),
-        o_r, r_r, *tmatrix, &iv_bb, free_pmap, xmin, ymin, pwidth, pheight
+    const Raster* dest = DetermineImage(
+        mapper, GetBgColor()->PixelValue(), o_r, r_r, *tmatrix, &bb,
+        free_raster, xmin, ymin, pwidth, pheight
     );
 
-    Display& d = *r->rep()->display_;
-    XDisplay* dpy = d.rep()->display_;
-    XDrawable xid = c->rep()->xdrawable_;
+    RasterCopy(
+        c, dest, xmin, c->pheight() - 1 - (ymin + pheight), r_r->alphaval(),
+        rx, ry, 4, clipx.data(), clipy.data(), clipx.size()
+    );
 
-    if (xid != CanvasRep::unbound) {
-        XSetRegion(dpy, Rep()->fillgc, rg);
-        XSetGraphicsExposures(dpy, Rep()->fillgc, False);
-	int _ymin = c->pheight() - 1 - (ymin + pheight);
-
-	boolean transparent_val = 0;
-
-	if (r_r->alphaval()<1.0 /* || transparent_val */ ) {
-	
-	  /* WITH alpha-tranparency */
-
-	  unsigned long alpha = (unsigned long)(r_r->alphaval() * 65535);
-	  unsigned long beta = 65535 - alpha;
-
-	  /* adjust pwidth and pheight, because they might be in error */
-	  XWindow win_ret;
-	  int x_ret, y_ret;
-	  unsigned int w_ret, h_ret, borderw_ret, depth_ret;
-	  XGetGeometry(dpy, dest, &win_ret, &x_ret, &y_ret, &w_ret, &h_ret,
-		       &borderw_ret, &depth_ret);
-	  pwidth = Math::min((unsigned)pwidth, w_ret);
-	  pheight = Math::min((unsigned)pheight, h_ret);
-	  
-	  XImage* im1 = 
-	    XGetImage(dpy, dest, 0, 0,
-		      pwidth, pheight, AllPlanes, ZPixmap);
-	  int xbclip = xmin < 0 ? -xmin : 0;
-	  int ybclip = _ymin < 0 ? -_ymin : 0;
-	  int xeclip = xmin + pwidth > c->pwidth() ? (pwidth + xmin) - c->pwidth() : 0;
-	  int yeclip = _ymin + pheight > c->pheight() ? (pheight + _ymin) - c->pheight() : 0;
-	  XImage* im2 = 
-	    XGetImage(dpy, xid, 
-		      xmin+xbclip, _ymin+ybclip,
-		      pwidth-xeclip-xbclip, pheight-yeclip-ybclip, 
-		      AllPlanes, ZPixmap);
-	  if (im1 && im2) {
-	    for (int j=ybclip; j<pheight-yeclip; j++) {
-	      for (int i=xbclip; i<pwidth-xeclip; i++) {
-		unsigned long val1 = XGetPixel(im1, i, j);
-		unsigned long val2 = XGetPixel(im2, i-xbclip, j-ybclip);
-		XColor xc1, xc2;
-		d.rep()->default_visual_->find_color(val1, xc1);
-		d.rep()->default_visual_->find_color(val2, xc2);
-#if 0
-		if (!(transparent_val && 
-		    xc1.red==0xffff && 
-		    xc1.green==0xffff && 
-		    xc1.blue==0xffff)) { 
-#endif
-		  unsigned short newred = 
-		    (unsigned short)((xc1.red*alpha+xc2.red*beta)>>16);
-		  unsigned short newgreen = 
-		    (unsigned short)((xc1.green*alpha+xc2.green*beta)>>16);
-		  unsigned short newblue = 
-		    (unsigned short)((xc1.blue*alpha+xc2.blue*beta)>>16);
-		  
-		  XColor newcolor;
-		  d.rep()->default_visual_->find_color((short unsigned int)newred, (short unsigned int)newgreen, (short unsigned int)newblue, newcolor);
-		  XPutPixel(im1, i, j, newcolor.pixel);
-#if 0
-		} else {
-		  XPutPixel(im1, i, j, xc2.pixel);
-		}
-#endif
-	      }
-	    }
-	    
-	    XPutImage(dpy, xid, Rep()->fillgc, im1, xbclip, ybclip, xmin+xbclip, 
-		      _ymin+ybclip, pwidth-xbclip-xeclip, pheight-ybclip-yeclip);
-	    XDestroyImage(im1);
-	    XDestroyImage(im2);
-	  }
-
-	} else {
-
-	  /* WITHOUT alpha-tranparency */
-
-	  XCopyArea(
-		    dpy, dest, xid, Rep()->fillgc,
-		    0, 0, pwidth, pheight, xmin, _ymin);
-
-	}
-
-        XSetGraphicsExposures(dpy, Rep()->fillgc, True);
-        XDestroyRegion(rg);
-	
-        if (Rep()->clipped) {
-	    XSetClipRectangles(
-              dpy, Rep()->fillgc, 0, 0, Rep()->xclip, 1, Unsorted
-            );
-        } else {
-    	    NoClip();
-        }
-    }
-
-    if (free_pmap) {
-        XFreePixmap(dpy, dest);
-        icache_->remove(dest);
+    if (free_raster) {
+        delete dest;
     }
 }
 
@@ -1334,18 +1044,10 @@ void OverlayPainter::MapRoundUp(
 // ---------------------------------------------------------------------------
 
 /* static */ void OverlayPainter::Uncache(Raster* r) {
-
-    Display& d = *r->rep()->display_;
-    XDisplay* dpy = d.rep()->display_;
-
-    if (icache_) {
-        icache_->remove(r->rep()->pixmap_);  // deletes ximage
-    }
-
     // tx_pixmaps_ is a superset of source_table_
 
     if (tx_pixmaps_) {
-        tx_pixmaps_->remove(r);  // frees pixmap
+        tx_pixmaps_->remove(r);  // frees raster
     }
 
     if (source_table_) {
@@ -1356,22 +1058,13 @@ void OverlayPainter::MapRoundUp(
 
 
 /* static */ void OverlayPainter::FreeCache() {
-
-    Display& d = *Session::instance()->default_display();
-    XDisplay* dpy = d.rep()->display_;
-
-    if (icache_) {
-        delete icache_;  // will free up ximages
-        icache_ = nil;
-    }
-
     // tx_pixmaps_ is a superset of source_table_
         
     if (tx_pixmaps_) {
         Table2Iterator(OvPixmapTableBase) i(*tx_pixmaps_);
         
         for (; i.more(); i.next()) {
-            XFreePixmap(dpy, i.cur_value());
+            Resource::unref(i.cur_value());
         }
         delete tx_pixmaps_;
         tx_pixmaps_ = nil;

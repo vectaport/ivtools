@@ -1619,6 +1619,7 @@ void WindowVisual::init_color_tables() {
     ctable_ = new ColorTable(512);
     localmap_ = nil;
     localmapsize_ = 0;
+    bytesize_ = false;
     Visual& v = *info_.visual_;
     switch (v.c_class) {
     case TrueColor:

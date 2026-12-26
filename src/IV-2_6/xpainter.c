@@ -1295,3 +1295,143 @@ void CanvasRep::wait_for_copy() {
 	}
     }
 }
+
+/* the pixels of a polygon that are within a rectangle */
+static Region PolygonRegion(
+    IntCoord x[], IntCoord y[], int n, const XRectangle& clip, XRectangle& box
+) {
+    XPoint* v = AllocPts(n);
+    for (int i = 0; i < n; i++) {
+	v[i].x = x[i]; v[i].y = y[i];
+    }
+    Region rg = XPolygonRegion(v, n, EvenOddRule);
+    FreePts(v);
+
+    Region tmp = XCreateRegion();
+    XUnionRectWithRegion((XRectangle*)&clip, tmp, tmp);
+    XIntersectRegion(rg, tmp, rg);
+    XDestroyRegion(tmp);
+    XClipBox(rg, &box);
+    return rg;
+}
+
+static XRectangle ClipRectangle(Canvas* c, const PainterRep* rep) {
+    if (rep->clipped) {
+	return rep->xclip[0];
+    }
+    XRectangle r;
+    r.x = 0;
+    r.y = 0;
+    r.width = c->pwidth();
+    r.height = c->pheight();
+    return r;
+}
+
+void Painter::RasterBounds(
+    Canvas* c, IntCoord x[], IntCoord y[], int n,
+    IntCoord& left, IntCoord& top, IntCoord& width, IntCoord& height
+) {
+    XRectangle box;
+    XDestroyRegion(PolygonRegion(x, y, n, ClipRectangle(c, rep), box));
+    left = box.x;
+    top = box.y;
+    width = box.width;
+    height = box.height;
+}
+
+/* mix a pixmap with what is on the canvas, one pixel at a time */
+static void BlendPixmap(
+    Display& d, Canvas* c, Pixmap map, GC gc,
+    IntCoord left, IntCoord top, int w, int h, float alphaval
+) {
+    XDisplay* dpy = d.rep()->display_;
+    XDrawable xid = c->rep()->xdrawable_;
+    WindowVisual* visual = d.rep()->default_visual_;
+    unsigned long alpha = (unsigned long)(alphaval * 65535);
+    unsigned long beta = 65535 - alpha;
+
+    /* how much of each side is off the canvas */
+    int lclip = left < 0 ? -left : 0;
+    int tclip = top < 0 ? -top : 0;
+    int rclip = left + w > c->pwidth() ? (w + left) - c->pwidth() : 0;
+    int bclip = top + h > c->pheight() ? (h + top) - c->pheight() : 0;
+    int vw = w - lclip - rclip;
+    int vh = h - tclip - bclip;
+    if (vw <= 0 || vh <= 0) {
+	return;
+    }
+
+    XImage* im1 = XGetImage(dpy, map, 0, 0, w, h, AllPlanes, ZPixmap);
+    XImage* im2 = XGetImage(
+	dpy, xid, left + lclip, top + tclip, vw, vh, AllPlanes, ZPixmap
+    );
+    if (im1 && im2) {
+	for (int j = tclip; j < h - bclip; j++) {
+	    for (int i = lclip; i < w - rclip; i++) {
+		XColor xc1, xc2, mixed;
+		visual->find_color(XGetPixel(im1, i, j), xc1);
+		visual->find_color(XGetPixel(im2, i - lclip, j - tclip), xc2);
+		visual->find_color(
+		    (unsigned short)((xc1.red*alpha + xc2.red*beta) >> 16),
+		    (unsigned short)((xc1.green*alpha + xc2.green*beta) >> 16),
+		    (unsigned short)((xc1.blue*alpha + xc2.blue*beta) >> 16),
+		    mixed
+		);
+		XPutPixel(im1, i, j, mixed.pixel);
+	    }
+	}
+	XPutImage(
+	    dpy, xid, gc, im1, lclip, tclip, left + lclip, top + tclip, vw, vh
+	);
+    }
+    if (im1) {
+	XDestroyImage(im1);
+    }
+    if (im2) {
+	XDestroyImage(im2);
+    }
+}
+
+void Painter::RasterCopy(
+    Canvas* c, const Raster* r, IntCoord left, IntCoord top, float alpha,
+    IntCoord x[], IntCoord y[], int n,
+    IntCoord clipx[], IntCoord clipy[], int clipn
+) {
+    XDrawable xid = c->rep()->xdrawable_;
+    if (xid == CanvasRep::unbound) {
+	return;
+    }
+    RasterRep* rr = r->rep();
+    Display& d = *rr->display_;
+    XDisplay* dpy = d.rep()->display_;
+
+    XRectangle box;
+    Region rg = PolygonRegion(x, y, n, ClipRectangle(c, rep), box);
+    if (clipn > 0) {
+	Region poly = PolygonRegion(clipx, clipy, clipn, box, box);
+	XIntersectRegion(rg, poly, rg);
+	XDestroyRegion(poly);
+    }
+
+    XSetRegion(dpy, rep->fillgc, rg);
+    XSetGraphicsExposures(dpy, rep->fillgc, False);
+    if (alpha < 1.0) {
+	BlendPixmap(
+	    d, c, rr->pixmap_, rep->fillgc, left, top,
+	    rr->pwidth_, rr->pheight_, alpha
+	);
+    } else {
+	XCopyArea(
+	    dpy, rr->pixmap_, xid, rep->fillgc,
+	    0, 0, rr->pwidth_, rr->pheight_, left, top
+	);
+    }
+    XSetGraphicsExposures(dpy, rep->fillgc, True);
+    XDestroyRegion(rg);
+
+    if (rep->clipped) {
+	XSetClipRectangles(dpy, rep->fillgc, 0, 0, rep->xclip, 1, Unsorted);
+    } else {
+	NoClip();
+    }
+}

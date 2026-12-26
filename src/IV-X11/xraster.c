@@ -72,25 +72,33 @@ static void create_pixmap(RasterRep& r) {
     r.gc_ = XCreateGC(dpy, r.pixmap_, 0, nil);
 }
 
-static void free_pixels(RasterRep& r) {
+static void free_image(RasterRep& r) {
     if (r.image_) {
-        XDisplay* dpy = r.display_->rep()->display_;
-        XFreePixmap(dpy, r.pixmap_);
-        XFreeGC(dpy, r.gc_);
-
         XDestroyImage(r.image_);
+        r.image_ = nil;
 
 #ifdef XSHM
         if (r.shared_memory_) {
             RasterRep::free_shared_memory(*r.display_, r.shminfo_);
+            r.shared_memory_ = false;
         }
 #endif
 
     }
 }
 
+static void free_pixels(RasterRep& r) {
+    if (r.pixmap_) {
+        XDisplay* dpy = r.display_->rep()->display_;
+        XFreePixmap(dpy, r.pixmap_);
+        XFreeGC(dpy, r.gc_);
+        free_image(r);
+    }
+}
+
 Raster::Raster(unsigned long w, unsigned long h) {
     rep_ = new RasterRep;
+    rep_->pixmap_ = nil;
     rep_->image_ = nil;
     reset(w, h);
     allocate();
@@ -98,6 +106,7 @@ Raster::Raster(unsigned long w, unsigned long h) {
 
 Raster::Raster(unsigned long w, unsigned long h, boolean alloc) {
     rep_ = new RasterRep;
+    rep_->pixmap_ = nil;
     rep_->image_ = nil;
     reset(w, h);
     if (alloc) {
@@ -187,6 +196,21 @@ void Raster::poke_pixel(unsigned long x, unsigned long y, unsigned long pixel) {
 	r->image_, (unsigned int)x, r->pheight_ - (unsigned int)y - 1, pixel
     );
     r->modified_ = true;
+}
+
+unsigned long Raster::peek_pixel(unsigned long x, unsigned long y) const {
+    RasterRep* r = rep();
+    if (r->image_ == nil) {
+	((Raster*)this)->create_image();
+    }
+    return XGetPixel(
+	r->image_, (unsigned int)x, r->pheight_ - (unsigned int)y - 1
+    );
+}
+
+void Raster::freeze() {
+    flush();
+    free_image(*rep());
 }
 
 Raster::Raster(RasterRep* r) { rep_ = r; }

@@ -166,6 +166,21 @@ public:
 	Canvas* dst, Coord x0, Coord y0
     );
 
+    void RasterBounds(
+	Canvas*, Coord x[], Coord y[], int n,
+	Coord& left, Coord& top, Coord& width, Coord& height
+    );
+    // bounding box of the part of a polygon within the clip rectangle, or
+    // within the canvas if there is none.
+    void RasterCopy(
+	Canvas*, const Raster*, Coord left, Coord top, float alpha,
+	Coord x[], Coord y[], int n,
+	Coord clipx[] = nil, Coord clipy[] = nil, int clipn = 0
+    );
+    // copy a flushed raster, untransformed, where a polygon, the clip
+    // rectangle, and any second polygon overlap; alpha below 1 blends it.
+    // Both count pixels right and down from the canvas's top left corner.
+
     PainterRep* Rep() const;
 private:
     friend class Rubberband;
