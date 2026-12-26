@@ -8,9 +8,17 @@
 #include <QColor>
 #include <QImage>
 
+/* the pixel value of a color, the same for every raster and display */
+inline QRgb raster_pixel(float red, float green, float blue) {
+    auto level = [](float i) { return qBound(0, int(i * 255 + 0.5f), 255); };
+    return qRgb(level(red), level(green), level(blue));
+}
+
 class RasterRep {
 public:
-    QImage image_;                    /* Format_RGB32 */
+    QImage image_;                    /* Format_RGB32, null until allocated */
+    int pwidth_ = 0, pheight_ = 0;
+    boolean modified_ = false;
     Coord left_ = 0, bottom_ = 0, right_ = 0, top_ = 0;
 };
 

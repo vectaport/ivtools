@@ -28,7 +28,7 @@
 #include <InterViews/color.h>
 #include <InterViews/coord.h>
 
-#include <IV-X11/Xlib.h>
+#include <InterViews/display.h>
 #include <stdio.h>
 
 //: base class image object for large-image handling.
@@ -126,21 +126,6 @@ inline long OvTiledFileImage::to_offset(IntCoord x, IntCoord y) const {
         * _bytes_per_pixel
     );
 }
-
-//: in-memory image object for large-image handling.
-class OvMemoryImage : public OvRestrictedImage {
-public:
-    OvMemoryImage(XImage*);
-    virtual ~OvMemoryImage();
-
-    virtual unsigned long Peek(IntCoord x, IntCoord y);
-
-    virtual int Width() const;
-    virtual int Height() const;
-protected:
-    XImage* _image;
-};
-
 
 #endif
 

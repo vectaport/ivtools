@@ -38,7 +38,6 @@
 #include <Attribute/attrvalue.h>
 #include <OS/math.h>
 #include <OS/memory.h>
-#include <IV-X11/xdisplay.h>
 
 #ifdef __llvm__
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -96,7 +95,7 @@ void GrayRaster::init(AttributeValue::ValueType type, void* data) {
     unsigned char* destptr = (unsigned char*) _data;
     for (unsigned long j=0; j<nbytes; j++) 
       *destptr++ = *srcptr++;
-    rep()->modified_ = true;
+    modified(true);
     
   }
   else 
@@ -116,7 +115,7 @@ void GrayRaster::poke(
 ) {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? y : (unsigned long)rep()->pheight_ - y - 1;
+    top2bottom() ? y : pheight() - y - 1;
 
   // gray = 0.299 r + 0.587 g + 0.114 b, per ppmtopgm.c (netpbm).
 
@@ -132,7 +131,7 @@ void GrayRaster::poke(
     vpoke(xloc, yloc, grayval);
   }
 
-  rep()->modified_ = true;
+  modified(true);
 }
 
 
@@ -140,7 +139,7 @@ void GrayRaster::graypeek(unsigned long x, unsigned long y, unsigned int& val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     val = _pixel_map[ipeek(xloc, yloc)];
   else {
@@ -155,7 +154,7 @@ void GrayRaster::graypeek(unsigned long x, unsigned long y, unsigned long& val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     val = _pixel_map[ipeek(xloc, yloc)];
   else {
@@ -170,7 +169,7 @@ void GrayRaster::graypeek(unsigned long x, unsigned long y, float& val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     val = (float)_pixel_map[ipeek(xloc, yloc)];
   else {
@@ -185,7 +184,7 @@ void GrayRaster::graypeek(unsigned long x, unsigned long y, double& val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     val = (double)_pixel_map[ipeek(xloc, yloc)];
   else {
@@ -200,7 +199,7 @@ void GrayRaster::graypeek(unsigned long x, unsigned long y, AttributeValue& val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) {
     val.char_ref() = _pixel_map[ipeek(xloc, yloc)];
   } else {
@@ -213,14 +212,14 @@ void GrayRaster::graypoke(unsigned long x, unsigned long y, unsigned int i)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     ipoke(xloc, yloc, i);
   else {
     AttributeValue av(i, AttributeValue::UIntType);
     vpoke(xloc, yloc, av);
   }
-  rep()->modified_ = true;
+  modified(true);
 }
 
 
@@ -228,63 +227,62 @@ void GrayRaster::graypoke(unsigned long x, unsigned long y, unsigned long l)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     ipoke(xloc, yloc, (unsigned char)l);
   else {
     AttributeValue av(l);
     vpoke(xloc, yloc, av);
   }
-  rep()->modified_ = true;
+  modified(true);
 }
 
 void GrayRaster::graypoke(unsigned long x, unsigned long y, float f)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     ipoke(xloc, yloc, (unsigned char)f);
   else {
     AttributeValue av(f);
     vpoke(xloc, yloc, av);
   }
-  rep()->modified_ = true;
+  modified(true);
 }
 
 void GrayRaster::graypoke(unsigned long x, unsigned long y, double d)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     ipoke(xloc, yloc, (unsigned char)d);
   else {
     AttributeValue av(d);
     vpoke(xloc, yloc, av);
   }
-  rep()->modified_ = true;
+  modified(true);
 }
 
 void GrayRaster::graypoke(unsigned long x, unsigned long y, AttributeValue val)
 {
   unsigned long xloc = x;
   unsigned long yloc = 
-    top2bottom() ? (unsigned long)rep()->pheight_ - y - 1 : y;
+    top2bottom() ? pheight() - y - 1 : y;
   if (AttributeValue::is_char(value_type())) 
     ipoke(xloc, yloc, val.uchar_val());
   else {
     vpoke(xloc, yloc, val);
   }
-  rep()->modified_ = true;
+  modified(true);
 }
 
 void GrayRaster::highlight(unsigned long x, unsigned long y) {
-  RasterRep* rr = rep();
   float r, g, b, a;
   Raster::peek(x, y, r, g, b, a);
   OverlayRaster::poke(x, y, 1., g, b, a);
-  rr->modified_ = false;
+  modified(false);
 }
 
 void GrayRaster::unhighlight() {
@@ -292,13 +290,10 @@ void GrayRaster::unhighlight() {
 }
 
 void GrayRaster::flush() const {
-  RasterRep* r = rep();
   GrayRaster* me = (GrayRaster*)this;
   
-  if (r->modified_) {
-    if (!r->pixmap_) {
-      me->init_space();
-    }
+  if (modified()) {
+    me->allocate();
     
     if (!gray_initialized()) {
       int status = me->gray_init();
@@ -319,19 +314,17 @@ void GrayRaster::flush() const {
     int h = pheight();
     for(int x=0; x < w; x++) {
       for(int y=0; y < h; y++) {
-	int pixel;
+	unsigned long pixel;
 	if (AttributeValue::is_char(value_type()))
-	  pixel = _gray_map[_pixel_map[me->ipeek(x, y)]].pixel;
+	  pixel = _gray_map[_pixel_map[me->ipeek(x, y)]];
 	else {
 	  AttributeValue av;
 	  me->vpeek(x, y, av);
 	  int ival = (int)(av.double_val()*gain+bias);
 	  ival = ival < 0 ? 0 : (ival > 255 ? 255 : ival);
-	  pixel = _gray_map[_pixel_map[ival]].pixel;
+	  pixel = _gray_map[_pixel_map[ival]];
 	}
-	unsigned int xloc = x;
-	unsigned int yloc = top2bottom() ? y : h-y-1;
-	XPutPixel(r->image_, xloc, yloc, pixel); // replace with direct access
+	me->poke_pixel(x, top2bottom() ? h-y-1 : y, pixel);
       }
     }
   }
@@ -441,9 +434,8 @@ OverlayRaster* GrayRaster::pseudocolor(
 
     float gray;
 
-    RasterRep* rp = rep();
-    unsigned int width = rp->pwidth_;
-    unsigned int height = rp->pheight_;
+    unsigned int width = pwidth();
+    unsigned int height = pheight();
     int w,h;
 
     for (w = 0; w < width; w++) {
@@ -677,7 +669,7 @@ boolean GrayRaster::read(istream& in, boolean gray) {
   }
 
   if (in.good()) {
-    rep()->modified_ = true;
+    modified(true);
     return true;
   } else
     return false;

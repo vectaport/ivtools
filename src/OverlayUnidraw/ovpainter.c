@@ -220,6 +220,38 @@ static void TransformedInfo(
 }
 
 
+//: in-memory image object for large-image handling.
+class OvMemoryImage : public OvRestrictedImage {
+public:
+    OvMemoryImage(XImage*);
+    virtual ~OvMemoryImage();
+
+    virtual unsigned long Peek(IntCoord x, IntCoord y);
+
+    virtual int Width() const;
+    virtual int Height() const;
+protected:
+    XImage* _image;
+};
+
+OvMemoryImage::OvMemoryImage(XImage* i) : _image(i) {
+}
+
+OvMemoryImage::~OvMemoryImage() {
+}
+
+int OvMemoryImage::Width() const {
+    return _image->width;
+}
+
+int OvMemoryImage::Height() const {
+    return _image->height;
+}
+
+unsigned long OvMemoryImage::Peek(IntCoord x, IntCoord y) {
+    return XGetPixel(_image, x, y);
+}
+
 static void DrawSourceTransformedImage (
     XImage* s, int sx0, int sy0,
     XImage* m, int mx0, int my0,

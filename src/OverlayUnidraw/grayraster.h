@@ -200,7 +200,7 @@ inline void GrayRaster::ipoke(
   assert((x >=0) && (x < pwidth()));
   assert((y >=0) && (y < pheight()));
 
-  ((unsigned char*)_data)[rep()->pwidth_ * y + x] 
+  ((unsigned char*)_data)[pwidth() * y + x]
     = (unsigned char)byte;
 }
 
@@ -211,7 +211,7 @@ inline unsigned char GrayRaster::ipeek(
   assert((x >=0) && (x < pwidth()));
   assert((y >=0) && (y < pheight()));
 
-  return (unsigned char)((unsigned char*)_data)[rep()->pwidth_ * y + x];
+  return (unsigned char)((unsigned char*)_data)[pwidth() * y + x];
 }
 
 #endif

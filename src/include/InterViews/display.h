@@ -29,6 +29,7 @@
 #ifndef iv_display_h
 #define iv_display_h
 
+#include <InterViews/color.h>
 #include <InterViews/coord.h>
 
 #include <InterViews/_enter.h>
@@ -93,6 +94,19 @@ public:
     virtual SelectionManager* clipboard_selection();
     virtual SelectionManager* find_selection(const char*);
     virtual SelectionManager* find_selection(const String&);
+
+    unsigned long find_pixel(
+	ColorIntensity red, ColorIntensity green, ColorIntensity blue
+    ) const;
+    // pixel value that shows the closest available color.
+    boolean alloc_cells(int n, unsigned long* pixels);
+    // get n colormap cells to write, the first of them even; false if
+    // there aren't enough, as on any display with fixed colors.
+    void store_cell(
+	unsigned long pixel, unsigned short red, unsigned short green,
+	unsigned short blue
+    );
+    // set the color of a cell from alloc_cells.
 
     DisplayRep* rep() const;
 private:
