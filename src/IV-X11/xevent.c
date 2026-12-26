@@ -40,6 +40,10 @@
 #include <IV-X11/xevent.h>
 #include <IV-X11/xwindow.h>
 #include <X11/keysymdef.h>
+/* Xdefs/Xundefs keep XKBlib.h's Display X11's own, as IV-X11/Xlib.h does. */
+#include <IV-X11/Xdefs.h>
+#include <X11/XKBlib.h>
+#include <IV-X11/Xundefs.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -431,6 +435,46 @@ unsigned long Event::keysym() const {
        return XLookupKeysym(&xe.xkey, key_index);
     }
     return XK_VoidSymbol;
+}
+
+unsigned long Event::base_keysym() const {
+    XEvent& xe = rep()->xevent_;
+    if (xe.type == KeyPress) {
+	return XkbKeycodeToKeysym(
+	    rep()->display_->rep()->display_, xe.xkey.keycode, 0, 0
+	);
+    }
+    return XK_VoidSymbol;
+}
+
+boolean Event::pointer_pixel(PixelCoord& x, PixelCoord& y) const {
+    XEvent& xe = rep()->xevent_;
+    switch (xe.type) {
+    case MotionNotify:
+	x = xe.xmotion.x;
+	y = xe.xmotion.y;
+	return true;
+    case ButtonPress:
+    case ButtonRelease:
+	x = xe.xbutton.x;
+	y = xe.xbutton.y;
+	return true;
+    case KeyPress:
+	x = xe.xkey.x;
+	y = xe.xkey.y;
+	return true;
+    case EnterNotify:
+    case LeaveNotify:
+	x = xe.xcrossing.x;
+	y = xe.xcrossing.y;
+	return true;
+    default:
+	return false;
+    }
+}
+
+boolean Event::is_configure() const {
+    return rep()->xevent_.type == ConfigureNotify;
 }
 
 unsigned int Event::mapkey(char* buf, unsigned int len) const {

@@ -308,6 +308,7 @@ boolean Font::exists(Display*, const String&) { return true; }
 
 const char* Font::name() const { return impl_->name.c_str(); }
 const char* Font::encoding() const { return "ISO8859-1"; }
+const char* Font::print_name() const { return nil; }
 Coord Font::size() const { return impl_->size; }
 
 QFont qt_font(const Font* f, float points_per_pixel) {

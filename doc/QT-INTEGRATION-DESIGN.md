@@ -252,8 +252,8 @@ that keeps X's conventions above it:
   callers rely on.
 
 So the X numbering is part of the public `Event` API, not just its
-keysyms, and `ivstd/keysyms.h` should gain the masks and the modifier
-keysyms between `XK_Shift_L` and `XK_Hyper_R`.
+keysyms, and `ivstd/keysyms.h` carries the masks and the modifier keysyms
+as well.
 
 A synchronous `Event::read()` loop works and repaints inside the loop. It
 needs a queue the widget feeds while a reader waits, and in a full port
@@ -261,8 +261,10 @@ that queue belongs in a Qt `Display`.
 
 What the public API still lacks:
 
-- **The unshifted lookup `editor.c` needs.** Qt reports one shift level,
-  so this takes platform layout data (section 4, E).
+- **A true unshifted lookup on Qt.** `Event::base_keysym()` answers it under
+  X. Qt reports one shift level, so for anything but a letter the Qt
+  version returns the symbol produced until it has platform layout data
+  (section 4, E).
 - **Caps Lock state.** Qt's modifiers don't carry it.
 - **What `control_is_down()` means on a Mac.** Qt swaps Control and
   Command unless told not to. That is a decision for the port, not a
@@ -317,9 +319,8 @@ Both are Stanford layers: they get new backend implementations alongside
 the X11 ones, not reshaping. Everything below is ivtools' own code, where
 root-cause fixing applies.
 
-The leaks fall into five kinds. A through D are listed hardest first, and
-the suggested order of work is the reverse; E, key symbols, is small and
-belongs with the early work.
+The leaks fall into five kinds, listed hardest first. C, D and E are sealed;
+A and B remain.
 
 ### A. Rasters and the painter
 
@@ -329,6 +330,7 @@ belongs with the early work.
 | `OverlayUnidraw/ovraster.{c,h}` | About 26 calls. `flush()`/`flushrect()` push the image to a server `Pixmap`. `gray_init()`/`color_init()` allocate writable colormap cells with `XAllocColorCells`/`XStoreColor`, which only means something on 8-bit PseudoColor displays. |
 | `OverlayUnidraw/ovrestimage.c` | `XBlackPixel`, `XGetPixel` and `find_color` for pixel readback. |
 | `OverlayUnidraw/grayraster.c` | One `XPutPixel`, plus `RasterRep` fields (`modified_`, `pheight_`). |
+| `OverlayUnidraw/ovpainter.h`, `ovraster.h`, `ovrestimage.h` | Include private headers for types only, which goes away with the rest. |
 | `OverlayUnidraw/ovkit.c`, `GraphUnidraw/graphkit.c` | Store a pattern's `Pixmap` directly into a color's `stipple_`. |
 
 Fix: a raster interface in OverlayUnidraw — pixel access, flush, blit with
@@ -348,27 +350,26 @@ Fix: a few public `Canvas` methods — draw to the back buffer, copy back to
 front, read the damage rectangle. `Canvas` is a 3.1 class, so this is a
 small additive change to a Stanford layer.
 
-### C. Raw XEvent reads
+### C and D. Events, windows, fonts and selections
 
-| File | X11 use |
-|---|---|
-| `OverlayUnidraw/ovunidraw.c` | `ConfigureNotify`; `xmotion.x`/`.y`; `WindowRep` geometry. |
-| `OverlayUnidraw/ovviewer.c` | `MotionNotify` and `EnterNotify` coordinates; `WindowRep`. |
-| `ComUnidraw/comeditor.c` | `KeyPress` type. |
-| `Unidraw/editor.c` | `KeyPress` plus `XkbKeycodeToKeysym`. |
+Sealed. The code above InterViews reads these through public methods, each
+with an X11 and a Qt implementation:
 
-Fix: most of these read what the public `Event` API already provides
-(`type()`, `pointer_x()`, `keysym()`), so the rewrite is mechanical.
-`ConfigureNotify` needs a resize event type or callback.
-
-### D. One-offs
-
-| File | X11 use | Fix |
+| Method | Answers | Used by |
 |---|---|---|
-| `OverlayUnidraw/ovcmds.c` | Shells out to `xwd -id <xwindow_>` for a screen dump | A backend method, or render the canvas to an image |
-| `ComUnidraw/grfunc.c` | `XLoadQueryFont`, `XGetFontProperty` to resolve a font's name and size | A font query on the `Font` API |
-| `IVGlyph/textwindow.c` | Handles `SelectionRequest`/`SelectionNotify` by atom name | Belongs inside `IV-X11`'s selection code |
-| `OverlayUnidraw/ovipcmds.c`, `ovpainter.h`, `ovraster.h` | Private headers included for types only | Drop or forward-declare once A is done |
+| `Event::pointer_pixel()` | the pointer in window pixels from the top-left | `ovunidraw.c`, `ovviewer.c` |
+| `Event::is_configure()` | whether the window moved or resized | `ovunidraw.c` |
+| `Event::base_keysym()` | the keysym without Shift applied | `Unidraw/editor.c` |
+| `Window::pposition()` | the window's last known position in screen pixels | `ovunidraw.c`, `ovviewer.c` |
+| `Window::dump()` | an image of the window written to a file: `xwd` format on X, PNG on Qt | `ovcmds.c` |
+| `Font::print_name()` | the font's print name, beside the existing `size()` | `ComUnidraw/grfunc.c` |
+
+`Window::receive()` finds the `SelectionManager` an X selection event names,
+so the clipboard is answered as the primary selection is, with no help from
+`IVGlyph/textwindow.c`.
+
+The Qt side has no print name to give yet, and `Font::print_name()` returns
+nil there.
 
 ### E. Key symbols
 
@@ -384,10 +385,9 @@ The code above InterViews that interprets them (`ComUnidraw/comeditor.c`,
 takes the `XK_*` names from `src/include/ivstd/keysyms.h`, an ivtools-owned
 header with the same names and values as X11's, not from X11's own headers.
 
-`Unidraw/editor.c`'s `XkbKeycodeToKeysym(..., 0, 0)` (C above) is not a
-plain `Event::keysym()` call: it always takes the unshifted symbol, while
-`Event::keysym()` picks one by Shift. It needs a public `Event` method that
-keeps the unshifted lookup.
+`Event::base_keysym()` is separate from `keysym()` because
+`Unidraw/editor.c` always binds the unshifted symbol, while `keysym()` picks
+one by Shift.
 
 ### What the Qt side asks of A and B
 
@@ -465,7 +465,7 @@ So A's interface wants three things from each backend:
 
 ### Order of work
 
-1. D, C and E: about two dozen small, mechanical sites.
+1. C, D and E: done.
 2. B: the public `Canvas` additions.
 3. A: the raster interface, where most of the effort and risk sits.
 4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`

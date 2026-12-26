@@ -51,8 +51,6 @@
 #include <InterViews/session.h>
 #include <InterViews/window.h>
 #include <IV-2_6/InterViews/world.h>
-#include <IV-X11/xevent.h>
-#include <IV-X11/xwindow.h>
 
 #include <ComTerp/comterpserv.h>
 
@@ -161,7 +159,7 @@ void OverlayUnidraw::Run () {
 	}
 	  
 	if (!updated()) {
-   	    if (_configure_notify_count<4 && e.rep()->xevent_.type==ConfigureNotify) {
+   	    if (_configure_notify_count<4 && e.is_configure()) {
 	      _configure_notify_count++;
 	    }
 	    e.handle();
@@ -223,9 +221,8 @@ void OverlayUnidraw::Log (Command* cmd, boolean dirty) {
 
 /* static */ void OverlayUnidraw::pointer_tracker_func(Event& e) {
   if (e.type() != Event::motion || !e.window()) return;
-  PixelCoord x = e.rep()->xevent_.xmotion.x;
-  PixelCoord y = e.rep()->xevent_.xmotion.y;
-  WindowRep& ewr = *e.window()->rep();
+  PixelCoord x, y;
+  if (!e.pointer_pixel(x, y)) return;
   Iterator i;
   for (unidraw->First(i); !unidraw->Done(i); unidraw->Next(i)) {
     OverlayEditor* ed = (OverlayEditor*) unidraw->GetEditor(i);
@@ -238,17 +235,20 @@ void OverlayUnidraw::Log (Command* cmd, boolean dirty) {
 
       /* adjust for delta between application window and Unidraw canvas */
       PixelCoord deltax, deltay;
-      WindowRep& cwr = *cw->rep();
-      if (cwr.xpos_) // this test requires a window setup where xpos_ is zero after Window::bind
+      IntCoord cleft, ctop;
+      cw->pposition(cleft, ctop);
+      if (cleft) // this test requires a window setup where the position is zero after Window::bind
       {
-	deltax = cwr.xpos_ - ewr.xpos_;
-	deltay = cwr.ypos_ - ewr.ypos_;
+	IntCoord eleft, etop;
+	e.window()->pposition(eleft, etop);
+	deltax = cleft - eleft;
+	deltay = ctop - etop;
       } else {
 	cw->offset_from_toplevel(deltax, deltay);
       }
       x -= deltax;
       y -= deltay;
-      ed->ptrlocstate()->ptrcoords(x, cwr.canvas_->pheight() - y - 1);
+      ed->ptrlocstate()->ptrcoords(x, c->pheight() - y - 1);
       break;
     }
 
@@ -256,7 +256,7 @@ void OverlayUnidraw::Log (Command* cmd, boolean dirty) {
     else if (cw == e.window()) {
 
       /* coordinates will already be in the canvas coordinate system */
-      ed->ptrlocstate()->ptrcoords(x, ewr.canvas_->pheight() - y - 1);
+      ed->ptrlocstate()->ptrcoords(x, c->pheight() - y - 1);
       break;
 
     }

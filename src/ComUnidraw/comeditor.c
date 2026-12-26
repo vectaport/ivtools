@@ -57,7 +57,6 @@
 #include <Unidraw/unidraw.h>
 
 #include <InterViews/event.h>
-#include <IV-X11/xevent.h>
 #include <ivstd/keysyms.h>
 #include <time.h>              /* clock_gettime for the shift-arrow watchdog */
 #include <ctype.h>              /* toupper for keyname()'s shift signaling */
@@ -404,7 +403,7 @@ void ComEditor::stdio_prompt(UnidrawComterpHandler* handler) {
 // the queue while suppressing its viewer-pan.
 
 void ComEditor::keystroke(const Event& e) {
-    KeySym ks = e.keysym();
+    unsigned long ks = e.keysym();
 
     // a bare modifier keypress alone is never a "key" lastkey() reports;
     // its effect rides as SHIFT_FLAG on whatever key comes next.
@@ -424,15 +423,15 @@ void ComEditor::keystroke(const Event& e) {
 
     // shift-capture (opt-in): queues a Shift/CapsLock-modified arrow or
     // letter with SHIFT_FLAG, suppressing its normal pan/shortcut.
-    if (shifted && e.rep()->xevent_.type == KeyPress && shiftcapture()) {
+    if (shifted && e.type() == Event::key && shiftcapture()) {
 	if (ks==XK_Up || ks==XK_Down || ks==XK_Left || ks==XK_Right
 	    || (ks>=XK_a && ks<=XK_z) || (ks>=XK_A && ks<=XK_Z)) {
-	    enqueue_key((unsigned long)ks | flags);
+	    enqueue_key(ks | flags);
 	    return;                       // suppress the pan / tool-shortcut
 	}
     }
     // pure eavesdrop for lastkey(), then dispatch as usual.
-    enqueue_key((unsigned long)ks | flags);
+    enqueue_key(ks | flags);
     OverlayEditor::keystroke(e);
 }
 

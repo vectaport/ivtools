@@ -274,6 +274,20 @@ unsigned long Event::keysym() const {
     return rep()->keysym_[shift_is_down() ? 1 : 0];
 }
 
+unsigned long Event::base_keysym() const {
+    if (rep()->kind_ != EventRep::key) return ks_VoidSymbol;
+    return rep()->keysym_[0];
+}
+
+boolean Event::pointer_pixel(PixelCoord& x, PixelCoord& y) const {
+    if (!rep()->has_location_) return false;
+    x = rep()->px_;
+    y = rep()->py_;
+    return true;
+}
+
+boolean Event::is_configure() const { return rep()->kind_ == EventRep::configure; }
+
 unsigned int Event::mapkey(char* buf, unsigned int len) const {
     EventRep& r = *rep();
     if (r.kind_ != EventRep::key) return 0;

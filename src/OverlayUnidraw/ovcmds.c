@@ -68,7 +68,6 @@
 #include <InterViews/transformer.h>
 #include <InterViews/style.h>
 #include <InterViews/window.h>
-#include <IV-X11/xwindow.h>
 
 #include <IV-2_6/InterViews/perspective.h>
 
@@ -1123,14 +1122,9 @@ void OvWindowDumpAsCmd::Execute () {
 		style->attribute("caption", "");
 		style->attribute("caption", "Couldn't save to file!" );
             } else {
-	      char cmdbuf[CHARBUFSIZE];
-	      snprintf(cmdbuf, sizeof(cmdbuf), "xwd -id %ld -out %s",
-		     ed->GetViewer()->GetCanvas()->window()->rep()->xwindow_,
-		     name);
 	      ed->GetWindow()->cursor(hourglass);
 	      chooser_->twindow()->cursor(hourglass);
-	      if (system(cmdbuf) != 0)
-		fprintf(stderr, "screen-capture command failed: %s\n", cmdbuf);
+	      ed->GetViewer()->GetCanvas()->window()->dump(name);
 	      ed->GetWindow()->cursor(arrow);
 	      chooser_->twindow()->cursor(arrow);
 	      break;

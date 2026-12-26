@@ -116,6 +116,13 @@ public:
 
     EventRep* rep() const;
 
+    /* keysym() without Shift applied */
+    virtual unsigned long base_keysym() const;
+    /* pointer in window pixels from the top-left; false if it has none */
+    virtual boolean pointer_pixel(PixelCoord& x, PixelCoord& y) const;
+    /* the window was moved or resized */
+    virtual boolean is_configure() const;
+
     static event_tracker_ptr event_tracker() { return _event_tracker; }
     static void event_tracker(event_tracker_ptr ptr) { _event_tracker = ptr; }
 protected:

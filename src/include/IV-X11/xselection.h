@@ -50,6 +50,9 @@ public:
 
     void request(SelectionManager*, const XSelectionRequestEvent&);
     void notify(SelectionManager*, const XSelectionEvent&);
+
+    /* the manager for the selection an X event names */
+    static SelectionManager* find(Display*, Atom);
 };
 
 #endif

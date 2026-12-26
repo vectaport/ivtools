@@ -591,6 +591,18 @@ void Window::offset_from_toplevel(PixelCoord& dx, PixelCoord& dy) {
     dy = p.y();
 }
 
+void Window::pposition(IntCoord& left, IntCoord& top) const {
+    left = top = 0;
+    if (rep_->widget_ == nullptr) return;
+    QPoint p = rep_->widget_->mapToGlobal(QPoint(0, 0));
+    left = p.x();
+    top = p.y();
+}
+
+boolean Window::dump(const char* path) const {
+    return rep_->widget_ != nullptr && rep_->widget_->grab().save(path, "PNG");
+}
+
 void Window::configure() { }
 
 /* as X: the canvas takes the glyph's natural size; the position follows

@@ -67,14 +67,11 @@
 #include <Unidraw/Graphic/lines.h>
 #include <Unidraw/Graphic/ellipses.h>
 
+#include <InterViews/font.h>
 #include <InterViews/transformer.h>
 #include <IV-2_6/InterViews/world.h>
 
 #include <OS/memory.h>
-#include <IV-X11/Xlib.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xfont.h>
-#include <X11/Xatom.h>
 
 #include <Attribute/aliterator.h>
 #include <Attribute/attribute.h>
@@ -1260,11 +1257,10 @@ void FontByNameFunc::execute() {
   
   char* fontvaldup=strdup(fontval);
   Catalog* catalog = unidraw->GetCatalog();
-  XDisplay* dpy =World::current()->display()->rep()->display_;
-  XFontStruct* xfs = XLoadQueryFont(dpy, fontvaldup);
   PSFont* font = nil;
+  const Font* ivfont = Font::lookup(fontvaldup);
   
-  if (!xfs){
+  if (!ivfont){
     char* xfontval=psfonttoxfont(fontvaldup);
     /* psfonttoxfont returns its own argument for a name already in X
        form; only replace the buffer when it actually converted. */
@@ -1272,34 +1268,21 @@ void FontByNameFunc::execute() {
       free(fontvaldup);
       fontvaldup = strdup(xfontval);
     }
-    xfs = XLoadQueryFont(dpy,xfontval);
-    if (!xfs){
+    ivfont = Font::lookup(fontvaldup);
+    if (!ivfont){
       fprintf(stderr, "Can not load font:  %s, \n", fontval);
       fprintf(stderr, "Keeping the current font.\n");
     }
   }
-  if (xfs){
-    unsigned long value;
-    char fontname[CHARBUFSIZE];
-    char fontsizeptr[CHARBUFSIZE];
+  if (ivfont){
+    /* a wildcarded name can load without a print name or a size */
+    const char* fontname = ivfont->print_name();
+    char fontsize[CHARBUFSIZE];
+    fontsize[0] = '\0';
+    if (ivfont->size() > 0)
+      snprintf(fontsize, sizeof(fontsize), "%d", (int)ivfont->size());
 
-    /* a wildcarded name loads fine but carries none of these properties;
-       guard every lookup (XGetAtomName(0) is a fatal BadAtom); free the atom. */
-    fontname[0] = '\0';
-    if (XGetFontProperty(xfs, XA_FONT_NAME, &value) && value) {
-      char* atom = XGetAtomName(dpy, (Atom)value);
-      if (atom) {
-	strncpy(fontname, atom, sizeof(fontname)-1);
-	fontname[sizeof(fontname)-1] = '\0';
-	XFree(atom);
-      }
-    }
-
-    fontsizeptr[0] = '\0';
-    if (XGetFontProperty(xfs, XA_POINT_SIZE, &value) && value)
-      snprintf(fontsizeptr, sizeof(fontsizeptr),"%d",(unsigned int)(value/10));
-
-    font = catalog->FindFont(fontvaldup,fontname,fontsizeptr);
+    font = catalog->FindFont(fontvaldup, fontname ? fontname : "", fontsize);
   }
   free(fontvaldup);
   FontCmd* cmd = nil;

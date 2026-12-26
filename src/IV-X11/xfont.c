@@ -262,6 +262,13 @@ FontRep* FontImpl::create(Display* d, const String& name, float scale) {
 	f->encoding_ = nil;
     }
 
+    /* a wildcarded name can load without this property, or with a zero atom */
+    if (XGetFontProperty(xf, XA_FONT_NAME, &value) && value != 0) {
+	char* print_name = XGetAtomName(dpy, (Atom)value);
+	f->print_name_ = new CopyString(print_name);
+	XFree(print_name);
+    }
+
     if (XGetFontProperty(xf, XA_POINT_SIZE, &value)) {
 	f->size_ = float(value / 10) * f->scale_;
     } else {
@@ -297,6 +304,7 @@ FontRep::FontRep(Display* d, XFontStruct* xf, float scale) {
     scale_ = scale;
     unscaled_ = (scale_ > 0.9999 && scale_ < 1.0001);
     entry_ = nil;
+    print_name_ = nil;
 }
 
 FontRep::~FontRep() {
@@ -309,6 +317,7 @@ FontRep::~FontRep() {
     }
     delete name_;
     delete encoding_;
+    delete print_name_;
 }
 
 /** class Font **/
@@ -365,6 +374,11 @@ const char* Font::name() const {
 const char* Font::encoding() const {
     FontRep* f = impl_->default_rep();
     return f->encoding_ == nil ? nil : f->encoding_->string();
+}
+
+const char* Font::print_name() const {
+    FontRep* f = impl_->default_rep();
+    return f->print_name_ == nil ? nil : f->print_name_->string();
 }
 
 Coord Font::size() const {
