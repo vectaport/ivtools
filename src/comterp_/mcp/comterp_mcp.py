@@ -300,6 +300,7 @@ class ComterpSession(object):
         try:
             self.sock.sendall(("%s\n" % line).encode("utf-8"))
         except (socket.error, OSError) as exc:
+            self._await_exit()
             raise RuntimeError("comterp session is gone (%s)" % exc)
 
     def _read(self, timeout):
@@ -310,9 +311,11 @@ class ComterpSession(object):
         except socket.timeout:   # checked first: it is an OSError too
             return False
         except (socket.error, OSError) as exc:
+            self._await_exit()
             raise RuntimeError("the interpreter's connection failed (%s). "
                                "exit() and quit() end the session." % exc)
         if not chunk:
+            self._await_exit()
             raise RuntimeError("the interpreter closed the connection")
         self.buf += chunk
         return True
@@ -341,6 +344,17 @@ class ComterpSession(object):
         """Empty the buffer, returning it as text."""
         text, self.buf = self.buf.decode("utf-8", "replace"), b""
         return text
+
+    def _await_exit(self):
+        """Let an interpreter whose connection has ended finish exiting.
+
+        Its socket closes before its process is gone, and ensure() goes by the
+        process: a call arriving in between would be sent down the dead socket.
+        """
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 SESSION = ComterpSession()
