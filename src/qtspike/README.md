@@ -44,6 +44,16 @@ IVQT_SCRIPT="w 300 m 200 200 t r d 1 m 250 250 m 300 280 u 1 w 100 s out.png q" 
     QT_QPA_PLATFORM=offscreen ./build/idraw_drive            # draw a rectangle, save a picture
 ```
 
+This one opens a menu, draws, deletes and quits without saving, and should
+exit with status 0. The menu matters: Qt sets up some of what it tears down
+at exit only once a window has been deleted.
+
+```bash
+IVQT_SCRIPT="w 900 m 83 32 d 1 w 250 m 300 400 w 100 u 1 w 300 m 200 200 t r d 1 m 250 250
+    m 300 280 u 1 w 200 c d w 200 c q w 700 m 300 285 w 100 t n w 3000" \
+    QT_QPA_PLATFORM=offscreen ./build/idraw_drive; echo $?
+```
+
 `--reenter-test` means most under AddressSanitizer, which the spike's own
 sources and the InterViews sources it compiles get from one option:
 

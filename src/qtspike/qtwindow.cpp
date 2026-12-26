@@ -65,11 +65,12 @@ Display* Display::open(const String& name) {
 
 Display* Display::open() { return open(""); }
 
-/* Widgets still waiting to be deleted when a program ends go before Qt takes
- * down the thread data their destructors use. */
-static void delete_deferred() {
+/* Qt deletes the objects still waiting to be deleted as a program ends, when
+ * globals that a widget's destructor uses may be gone.  The process is about
+ * to free them anyway, so they are left alone. */
+static void forget_deferred() {
     if (QCoreApplication::instance() != nullptr) {
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::removePostedEvents(nullptr, QEvent::DeferredDelete);
     }
 }
 
@@ -85,7 +86,7 @@ Display* Display::open(const char*) {
     if (!guest) {
         Dispatcher::instance(new QtDispatcher);
         guest = true;
-        atexit(delete_deferred);
+        atexit(forget_deferred);
     }
     DisplayRep* r = new DisplayRep;
     if (pipe(r->pipe_) == 0) {
