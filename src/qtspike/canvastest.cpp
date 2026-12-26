@@ -1,10 +1,12 @@
 // Checks Canvas's buffer and damage interface: drawing outside paintEvent(),
 // holding it back while buffering, presenting a rectangle, and confining a
-// repair to the damage.
+// repair to the damage.  Also checks a color painted through a pattern.
 
+#include <InterViews/brush.h>
 #include <InterViews/canvas.h>
 #include <InterViews/color.h>
 #include <InterViews/geometry.h>
+#include <InterViews/pattern.h>
 #include <IV-2_6/InterViews/painter.h>
 
 #include <QApplication>
@@ -167,6 +169,55 @@ int canvas_test() {
     c.redraw(10, 10, 20, 20);
     check(!c.any_damage() && host.take() == QRegion(10, H - 20, 10, 10),
           "redraw() of undamaged pixels only shows them");
+
+    {
+        /* rows from the top, least significant bit leftmost, tiled from the
+         * canvas's top-left, as an X stipple */
+        const char bits[] = {0x1, 0x0, 0x6, 0x0};
+        Pattern* pat = new Pattern(bits, 4, 4);
+        Pattern* solid = new Pattern(int(Pattern::solid));
+        Resource::ref(pat);
+        Resource::ref(solid);
+        Color* dotted = new Color(*red, *pat);
+        Color* full = new Color(*red, *solid);
+        Color* plain = new Color(*dotted);
+        Resource::ref(dotted);
+        Resource::ref(full);
+        Resource::ref(plain);
+        check(dotted->pattern() == pat && plain->pattern() == nil &&
+              red->pattern() == nil, "a color knows its pattern; a copy is plain");
+        Resource::unref(pat);
+
+        auto painted = [&](int l, int b, auto on) {
+            for (int y = b; y < b + 12; ++y) {
+                for (int x = l; x < l + 12; ++x) {
+                    if (at(c, x, y) != (on(x, H - 1 - y) ? RED : WHITE)) return false;
+                }
+            }
+            return true;
+        };
+        auto tile = [&](int x, int row) { return ((bits[row % 4] >> (x % 4)) & 1) != 0; };
+        auto all = [](int, int) { return true; };
+        c.damage_all();
+        c.start_repair();
+        c.fill_rect(0, 0, W, H, white);
+        c.fill_rect(20, 20, 32, 32, dotted);
+        check(painted(20, 20, tile), "a patterned fill paints only the pattern's bits");
+        c.fill_rect(40, 20, 52, 32, full);
+        check(painted(40, 20, all), "a solid pattern fills solidly");
+        c.fill_rect(60, 20, 72, 32, plain);
+        check(painted(60, 20, all), "a copy of a patterned color fills solidly");
+        Brush* wide = new Brush(12);
+        Resource::ref(wide);
+        c.line(80, 26, 92, 26, dotted, wide);
+        check(painted(80, 20, tile), "a patterned stroke paints only the pattern's bits");
+        c.finish_repair();
+        Resource::unref(wide);
+        Resource::unref(dotted);
+        Resource::unref(full);
+        Resource::unref(plain);
+        Resource::unref(solid);
+    }
 
     rep.widget_ = nullptr;
     host.rep = nullptr;

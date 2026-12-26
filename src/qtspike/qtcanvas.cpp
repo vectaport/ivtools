@@ -137,7 +137,7 @@ void Canvas::rect(
 
 void Canvas::fill(const Color* c) {
     if (rep_->painter_ == nullptr) return;
-    rep_->painter_->fillPath(rep_->path_, qt_color(c));
+    rep_->painter_->fillPath(rep_->path_, qt_brush(c));
 }
 
 void Canvas::fill_rect(Coord l, Coord b, Coord r, Coord t, const Color* c) {
@@ -156,7 +156,7 @@ void Canvas::character(
     QPainter* p = rep_->painter_;
     if (p == nullptr || f == nil) return;
     p->setFont(qt_font(f, rep_->points_per_pixel_));
-    p->setPen(qt_color(c));
+    p->setPen(QPen(qt_brush(c), 1));
     p->drawText(rep_->map(x, y), QString(QChar(char32_t(ch))));
 }
 

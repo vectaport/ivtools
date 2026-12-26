@@ -111,7 +111,7 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
-| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage |
+| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern |
 | `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 | `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
 | `main.cpp` | the command-line modes |

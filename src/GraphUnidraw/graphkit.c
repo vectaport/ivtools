@@ -104,10 +104,6 @@
 #include <InterViews/window.h>
 #include <InterViews/display.h>
 #include <InterViews/session.h>
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xcolor.h>
-#include <IV-X11/xpattern.h>
-#undef None
 #include <OS/math.h>
 #include <OS/string.h>
 
