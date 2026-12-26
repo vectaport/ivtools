@@ -317,6 +317,12 @@ int canvas_test() {
             "an unallocated raster knows its size");
         Raster* empty = new Raster(*late);
         check(!empty->allocated() && empty->pheight() == 3, "and copies as one");
+        empty->flush();
+        Raster* again = new Raster(*empty);
+        again->flush();
+        check(!empty->modified() && !again->modified() && !again->allocated(),
+            "which flushes and copies again with nothing to send");
+        delete again;
         delete empty;
         late->allocate();
         late->poke(1, 2, 1, 0.5, 0, 1);

@@ -40,7 +40,7 @@ void Raster::modified(boolean m) { rep()->modified_ = m; }
 Raster::Raster(const Raster& r) {
     r.flush();
     rep_ = new RasterRep(*r.rep_);
-    rep_->modified_ = true;
+    rep_->modified_ = r.allocated();
 }
 
 Raster::Raster(RasterRep* r) { rep_ = r; }

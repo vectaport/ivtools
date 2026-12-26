@@ -120,7 +120,7 @@ Raster::Raster(const Raster& raster) {
     raster.flush();
     RasterRep& rr = *(raster.rep());
     r->display_ = rr.display_;
-    r->modified_ = true;
+    r->modified_ = raster.allocated();
     r->width_ = rr.width_;
     r->height_ = rr.height_;
     r->left_ = rr.left_;
