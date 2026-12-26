@@ -319,8 +319,8 @@ Both are Stanford layers: they get new backend implementations alongside
 the X11 ones, not reshaping. Everything below is ivtools' own code, where
 root-cause fixing applies.
 
-The leaks fall into five kinds, listed hardest first. C, D and E are sealed;
-A and B remain.
+The leaks fall into five kinds, listed hardest first. B, C, D and E
+are sealed; A remains.
 
 ### A. Rasters and the painter
 
@@ -340,15 +340,22 @@ display and can go behind that interface rather than being ported.
 
 ### B. Double-buffer and damage-repair internals
 
-| File | X11 use |
-|---|---|
-| `OverlayUnidraw/ovviewer.c` | Writes `CanvasRep` directly: `unbind()`/`bind()`, `clip_`, swapping `xdrawable_` between `copybuffer_` and `drawbuffer_`, `swapbuffers()`. |
-| `OverlayUnidraw/ovdamage.c` | `XCopyArea` from draw buffer to copy buffer, and swaps `xdrawable_`. |
-| `IVGlyph/figure.c`, `glyphs/morpher/morpher.c` | `CanvasRep::damage_`, `start_repair()`, `finish_repair()`. |
+Sealed. `Canvas` has public methods for both, each with an X11 and a Qt
+implementation:
 
-Fix: a few public `Canvas` methods — draw to the back buffer, copy back to
-front, read the damage rectangle. `Canvas` is a 3.1 class, so this is a
-small additive change to a Stanford layer.
+| Method | Does | Used by |
+|---|---|---|
+| `double_buffer()` | gives the canvas an off-screen buffer of its current size | `ovviewer.c` |
+| `start_buffering()`, `finish_buffering()` | bracket drawing that isn't shown as it happens | `ovviewer.c`, `ovdamage.c` |
+| `present()` | shows what was drawn, all of it or one rectangle | `ovviewer.c`, `ovdamage.c` |
+| `start_repair()`, `finish_repair()` | confine drawing to the damage, then show it and clear the damage | `IVGlyph/figure.c`, `glyphs/morpher/morpher.c` |
+
+The damage rectangle itself is the existing `damage_area()`.
+
+Outside `start_buffering()`, drawing shows at once, as rubberbands and
+selection handles need. On X that drawing goes to the window alone and the
+buffer never holds it. On Qt the buffer is the only copy of the pixels, so
+it does.
 
 ### C and D. Events, windows, fonts and selections
 
@@ -402,24 +409,23 @@ any other time is dropped. Unidraw's direct drawing needs it:
 - **The 2.6 `Painter`** draws whenever it is called. dclock, for one,
   draws its digits from a timer.
 
-So B's central addition isn't a way to swap two X drawables. It is a back
-buffer owned by the canvas, which drawing calls target at any time, plus
-a damage call that presents it. That is a `Pixmap` under X, where
-`drawbuffer_`/`copybuffer_` already have this shape, and a `QImage` or
-`QPixmap` under Qt, copied to the widget in `paintEvent()`. Qt already
-double-buffers every widget, so the Qt side never chooses between front
-and back buffers. That makes `front_buffer()`/`back_buffer()` X-side
-detail rather than interface.
+So the buffer belongs to the canvas, and drawing calls target it at any
+time. It is a `Pixmap` under X and a `QImage` under Qt, which
+`paintEvent()` copies to the widget. Qt already double-buffers every
+widget, so the Qt side never chooses between front and back buffers:
+`start_buffering()` there only holds back the widget's copy, and
+`front_buffer()`/`back_buffer()` are X-side detail.
 
-The rest of B maps directly:
+The rest maps directly:
 
-- **Region damage** is `update(QRect)`.
-- **`damage_`** is a rectangle the rep keeps.
-- **`start_repair()`/`finish_repair()`** bracket the paint.
+- **`present()` of a rectangle** is `update(QRect)`.
+- **The damage** is a rectangle the rep keeps, widened to whole pixels.
+- **`start_repair()`/`finish_repair()`** hold a `QPainter` on the image,
+  clipped to the damage.
 
-Rubberbands become damage plus repaint, or an overlay. XOR through
-`QPainter`'s raster operations on an image is a possibility the spike
-hasn't tried.
+Rubberbands draw through the 2.6 `Painter`, which does XOR on the image
+with `QPainter`'s raster operations. Unidraw's own rubberbands haven't run
+on it yet; damage plus repaint, or an overlay, are the alternatives.
 
 **What of `CanvasRep` is X-specific.** The Qt rep needed only the
 widget, the active painter, the pixel size and points per pixel, a
@@ -466,7 +472,7 @@ So A's interface wants three things from each backend:
 ### Order of work
 
 1. C, D and E: done.
-2. B: the public `Canvas` additions.
+2. B, the public `Canvas` additions: done.
 3. A: the raster interface, where most of the effort and risk sits.
 4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
    for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.

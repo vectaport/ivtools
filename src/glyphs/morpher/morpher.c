@@ -6,9 +6,9 @@
 #include <InterViews/brush.h>
 #include <InterViews/color.h>
 #include <InterViews/display.h>
+#include <InterViews/geometry.h>
 #include <InterViews/transformer.h>
 #include <InterViews/window.h>
-#include <IV-X11/xcanvas.h>
 #include <OS/list.h>
 #include <Dispatch/dispatcher.h>
 #include <Dispatch/iocallback.h>
@@ -797,11 +797,11 @@ void Morpher::tick (long, long) {
             }
             root->getbounds(l, b, r, t);
             c->damage(l, b, r, t);
-            CanvasRep& rep = *c->rep();
-            CanvasDamage& cd = rep.damage_;
-            rep.start_repair();
-            root->drawclipped(c, cd.left, cd.bottom, cd.right, cd.top);
-            rep.finish_repair();
+            Extension area;
+            c->damage_area(area);
+            c->start_repair();
+            root->drawclipped(c, area.left(), area.bottom(), area.right(), area.top());
+            c->finish_repair();
             w->display()->flush();
 
             if (!mgr->done()) {

@@ -33,8 +33,8 @@ public:
 };
 
 /* A QPainter on the canvas's pixels for one drawing call: the active one
- * during a repair, else a fresh one on the back buffer, which then asks the
- * widget to show the result. */
+ * during a repair, else a fresh one on the back buffer.  The widget shows the
+ * result, at once or, while buffering, when it is presented. */
 class Surface {
 public:
     Surface(Canvas* c, const PainterRep* r) : rep_(c != nil ? c->rep() : nullptr) {
@@ -54,12 +54,9 @@ public:
     }
     ~Surface() {
         if (p_ == nullptr) return;
-        if (p_ == &own_) {
-            own_.end();
-            if (rep_->widget_ != nullptr) rep_->widget_->update();
-        } else {
-            p_->restore();
-        }
+        if (p_ == &own_) own_.end();
+        else p_->restore();
+        rep_->show();
     }
     QPainter* operator->() { return p_; }
     bool ok() const { return p_ != nullptr; }

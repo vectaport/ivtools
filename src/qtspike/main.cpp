@@ -13,6 +13,7 @@ int dispatch_test();
 int event_test();
 int event_demo(const char* grab);
 int reenter_test();
+int canvas_test();
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -31,6 +32,10 @@ int main(int argc, char** argv) {
     /* --reenter-test pumps and tears down the bridge from its own callbacks */
     if (argc > 1 && QString(argv[1]) == "--reenter-test") {
         return reenter_test();
+    }
+    /* --canvas-test checks Canvas's buffer and damage interface */
+    if (argc > 1 && QString(argv[1]) == "--canvas-test") {
+        return canvas_test();
     }
     GlyphWidget w(make_tree());
     w.setWindowTitle("qtspike");

@@ -14,6 +14,7 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --grab out.png     # render to a file
 QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatcher
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
 QT_QPA_PLATFORM=offscreen ./build/qtspike --reenter-test     # pump and tear down mid-dispatch
+QT_QPA_PLATFORM=offscreen ./build/qtspike --canvas-test      # check buffering, damage and repair
 ./build/qtspike --event-demo                                 # click, drag and type by hand
 ./build/ivtree                                               # x11/xtree.cpp, unmodified, on Qt
 ./build/dclock                                               # src/dclock, unmodified, on Qt
@@ -110,6 +111,7 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
+| `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage |
 | `tree.h`, `tree.cpp` | the demo Glyph tree: labels, boxes, glue, paths, a transform |
 | `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
 | `main.cpp` | the command-line modes |
@@ -143,8 +145,10 @@ chosen at link time, by compiling these files instead of libIV's IV-X11 ones.
 - **Qt double-buffers every widget**, so `front_buffer()`/`back_buffer()`
   have nothing to choose between. That bears on the double-buffer
   category (B) of `doc/QT-INTEGRATION-DESIGN.md` section 4.
-- **Damage is whole-widget** here: any damage calls `QWidget::update()`.
-  Region damage maps onto `update(QRect)` and is part of the same B work.
+- **Damage is whole-widget** in the `GlyphWidget` host, which redraws
+  everything in `paintEvent()`. A `Window`'s canvas is buffered: it keeps
+  one damage rectangle, repairs only that, and shows it with
+  `update(QRect)`.
 - **One point per logical pixel.** Qt's device-pixel ratio handles HiDPI
   below that, so the spike needs no resolution logic of its own.
 - **Fonts need no display.** X logical font names and "Family size" both

@@ -122,6 +122,24 @@ public:
     virtual void repair();
 
     CanvasRep* rep() const;
+
+    /* give the canvas an off-screen buffer of its current size;
+       drawing still shows at once except while buffering */
+    virtual void double_buffer();
+    /* draw without showing, until finish_buffering() */
+    virtual void start_buffering();
+    virtual void finish_buffering();
+    /* show what was drawn while buffering, all of it or one rectangle, given
+       by its corner pixels, inclusive, from the canvas's bottom-left */
+    virtual void present();
+    virtual void present(
+	PixelCoord left, PixelCoord bottom, PixelCoord right, PixelCoord top
+    );
+
+    /* confine drawing to damage_area(); false if there is no damage */
+    virtual boolean start_repair();
+    /* show the repaired area and clear the damage */
+    virtual void finish_repair();
 private:
     CanvasRep* rep_;
 

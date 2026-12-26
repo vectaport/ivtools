@@ -13,12 +13,12 @@
 #include <InterViews/cursor.h>
 #include <InterViews/display.h>
 #include <InterViews/font.h>
+#include <InterViews/geometry.h>
 #include <InterViews/handler.h>
 #include <InterViews/layout.h>
 #include <InterViews/tformsetter.h>
 #include <InterViews/transformer.h>
 #include <InterViews/window.h>
-#include <IV-X11/xcanvas.h>
 #include <OS/list.h>
 #include <OS/math.h>
 #include <OS/memory.h>
@@ -682,9 +682,10 @@ void Graphic31::draw(Canvas* c, const Allocation& a) const {
 	  _t->Translate(a.x(), a.y());
 	}
 	Graphic31* gr = (Graphic31*) this;
-        CanvasDamage& cd = c->rep()->damage_;
+        Extension area;
+        c->damage_area(area);
         gr->drawclipped(
-            c, cd.left, cd.bottom, cd.right, cd.top
+            c, area.left(), area.bottom(), area.right(), area.top()
         );
 	if (no_transformer) {
 	  _t->Translate(-a.x(), -a.y());
@@ -1501,11 +1502,11 @@ boolean GraphicMaster::grasp (const Event& e, Tool31& tool) {
                     target->getbounds(l, b, r, t);
                     c->damage(l, b, r, t);
                 }
-                CanvasRep& rep = *c->rep();
-                CanvasDamage& cd = rep.damage_;
-                rep.start_repair();
-                drawclipped(c, cd.left, cd.bottom, cd.right, cd.top);
-                rep.finish_repair();
+                Extension area;
+                c->damage_area(area);
+                c->start_repair();
+                drawclipped(c, area.left(), area.bottom(), area.right(), area.top());
+                c->finish_repair();
             }
             break;
         } 
@@ -1528,11 +1529,11 @@ boolean GraphicMaster::manipulating (const Event& e, Tool31& tool) {
             target->getbounds(l, b, r, t);
             c->damage(l, b, r, t);
         }
-        CanvasRep& rep = *c->rep();
-        CanvasDamage& cd = rep.damage_;
-        rep.start_repair();
-        drawclipped(c, cd.left, cd.bottom, cd.right, cd.top);
-        rep.finish_repair();
+        Extension area;
+        c->damage_area(area);
+        c->start_repair();
+        drawclipped(c, area.left(), area.bottom(), area.right(), area.top());
+        c->finish_repair();
         w->display()->flush();
     }
     return flag;
@@ -1556,11 +1557,11 @@ boolean GraphicMaster::effect (const Event& e, Tool31& tool) {
                 c->damage(l, b, r, t);
             }
             target->flush();
-            CanvasRep& rep = *c->rep();
-            CanvasDamage& cd = rep.damage_;
-            rep.start_repair();
-            drawclipped(c, cd.left, cd.bottom, cd.right, cd.top);
-            rep.finish_repair();
+            Extension area;
+            c->damage_area(area);
+            c->start_repair();
+            drawclipped(c, area.left(), area.bottom(), area.right(), area.top());
+            c->finish_repair();
         }
         _gr_list->remove_all();
     } 
