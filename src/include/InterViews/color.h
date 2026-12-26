@@ -32,6 +32,7 @@
 class ColorImpl;
 class ColorRep;
 class Display;
+class Pattern;
 class String;
 class WindowVisual;
 
@@ -97,6 +98,12 @@ public:
     Color(int r, int g, int b);
     void Intensities(int& r, int& g, int& b) const;
     int PixelValue() const;
+
+public:
+    /* the color painted only where the pattern's bits are set; colors made
+       from this one are plain */
+    Color(const Color&, const Pattern&);
+    const Pattern* pattern() const;	/* nil if plain */
 };
 
 #include <InterViews/_leave.h>

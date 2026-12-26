@@ -139,10 +139,6 @@
 
 #include <IV-look/kit.h>
 
-#include <IV-X11/xdisplay.h>
-#include <IV-X11/xcolor.h>
-#include <IV-X11/xpattern.h>
-#undef None
 #include <OS/math.h>
 
 #include <IVGlyph/idraw.h>
@@ -871,13 +867,11 @@ Glyph* OverlayKit::MenuPatRect (PSPattern * pat) {
     WidgetKit& wk = *WidgetKit::instance();
     Brush * brush = new Brush(0.0);
     Resource::ref(brush);
-    Color * color = new Color(*(wk.foreground()));
+    Color * color = new Color(*(wk.foreground()), *pat);
     Resource::ref(color);
-    color->rep(Session::instance()->default_display()->rep()->default_visual_)->stipple_ = pat->rep()->pixmap_;
     Coord w = (MENU_WIDTH*ivcm);
     Coord h = (MENU_HEIGHT*ivcm);
     
-// Xlib defines "None" to be 0L, which the preprocessor converts here too.
     if (pat->None()) {
 	return lk.fixed(lk.vbox(lk.vglue(),
 				lk.hbox(lk.hglue(), wk.label("None"), lk.hglue()),

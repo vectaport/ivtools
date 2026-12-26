@@ -25,9 +25,11 @@
 #include <InterViews/color.h>
 #include <InterViews/display.h>
 #include <InterViews/session.h>
+#include <InterViews/pattern.h>
 #include <InterViews/window.h>
 #include <IV-X11/xcolor.h>
 #include <IV-X11/xdisplay.h>
+#include <IV-X11/xpattern.h>
 #include <IV-X11/xwindow.h>
 #include <OS/list.h>
 #include <OS/math.h>
@@ -55,6 +57,7 @@ private:
     ColorIntensity blue;
     float alpha;
     ColorOp op;
+    const Pattern* pattern;
     ColorRepList* replist;
     UniqueString ctable_name;
     Display* ctable_display;
@@ -75,6 +78,7 @@ Color::Color(
     c->blue = b;
     c->alpha = alpha;
     c->op = op;
+    c->pattern = nil;
     c->ctable_display = nil;
     c->replist = new ColorRepList;
 }
@@ -87,6 +91,7 @@ Color::Color(const Color& color, float alpha, ColorOp op) {
     c->blue = color.impl_->blue;
     c->alpha = alpha;
     c->op = op;
+    c->pattern = nil;
     c->ctable_display = nil;
     c->replist = new ColorRepList;
 }
@@ -100,6 +105,7 @@ Color::~Color() {
 	destroy(i.cur());
     }
     delete c->replist;
+    Resource::unref(c->pattern);
     delete c;
 }
 
@@ -160,6 +166,9 @@ ColorRep* Color::rep(WindowVisual* wv) const {
     }
     ColorImpl* c = impl_;
     ColorRep* r = create(wv, c->red, c->green, c->blue, c->alpha, c->op);
+    if (c->pattern != nil) {
+	r->stipple_ = c->pattern->rep()->pixmap_;
+    }
     impl_->replist->append(r);
     return r;
 }
@@ -313,6 +322,7 @@ Color::Color(int ir, int ig, int ib) {
     c->blue = float(ib) / float(0xffff);
     c->alpha = 1.0;
     c->op = Copy;
+    c->pattern = nil;
     c->ctable_display = nil;
     c->replist = new ColorRepList;
 }
@@ -330,3 +340,19 @@ int Color::PixelValue() const {
     WindowVisual* wv = d.rep()->default_visual_;
     return rep(wv)->xcolor_.pixel;
 }
+
+Color::Color(const Color& color, const Pattern& pattern) {
+    ColorImpl* c = new ColorImpl;
+    impl_ = c;
+    c->red = color.impl_->red;
+    c->green = color.impl_->green;
+    c->blue = color.impl_->blue;
+    c->alpha = 1.0;
+    c->op = Copy;
+    c->pattern = &pattern;
+    Resource::ref(c->pattern);
+    c->ctable_display = nil;
+    c->replist = new ColorRepList;
+}
+
+const Pattern* Color::pattern() const { return impl_->pattern; }

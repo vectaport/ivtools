@@ -331,12 +331,17 @@ are sealed; A remains.
 | `OverlayUnidraw/ovrestimage.c` | `XBlackPixel`, `XGetPixel` and `find_color` for pixel readback. |
 | `OverlayUnidraw/grayraster.c` | One `XPutPixel`, plus `RasterRep` fields (`modified_`, `pheight_`). |
 | `OverlayUnidraw/ovpainter.h`, `ovraster.h`, `ovrestimage.h` | Include private headers for types only, which goes away with the rest. |
-| `OverlayUnidraw/ovkit.c`, `GraphUnidraw/graphkit.c` | Store a pattern's `Pixmap` directly into a color's `stipple_`. |
 
 Fix: a raster interface in OverlayUnidraw — pixel access, flush, blit with
 a transform and clip — with one X11 implementation, so a Qt one can sit on
 `QImage`. The PseudoColor colormap code is likely dead on every current
 display and can go behind that interface rather than being ported.
+
+Pattern fills are sealed. `Color(const Color&, const Pattern&)` is a color
+painted only where the pattern's bits are set, which the Pattern menu in
+`OverlayUnidraw/ovkit.c` uses for its samples. On X the pattern's `Pixmap`
+becomes the color's stipple; on Qt `Canvas` fills and strokes with a
+texture brush.
 
 ### B. Double-buffer and damage-repair internals
 
@@ -477,7 +482,7 @@ So A's interface wants three things from each backend:
 
 1. C, D and E: done.
 2. B, the public `Canvas` additions: done.
-3. A: the raster interface, where most of the effort and risk sits.
+3. A: pattern fills are done; what is left is the raster interface, where most of the effort and risk sits.
 4. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
    for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.
 

@@ -7,6 +7,7 @@
 #include <InterViews/brush.h>
 #include <InterViews/color.h>
 #include <InterViews/font.h>
+#include <InterViews/pattern.h>
 #include <OS/string.h>
 
 #include <QFontInfo>
@@ -17,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "qtpatternrep.h"
 #include "qtresources.h"
 
 /* Color */
@@ -26,6 +28,7 @@ public:
     ColorIntensity red, green, blue;
     float alpha;
     ColorOp op;
+    const Pattern* pattern = nil;
 };
 
 Color::Color(
@@ -45,7 +48,19 @@ Color::Color(int ir, int ig, int ib) {
     };
 }
 
-Color::~Color() { delete impl_; }
+Color::Color(const Color& c, const Pattern& p) {
+    impl_ = new ColorImpl{
+        c.impl_->red, c.impl_->green, c.impl_->blue, 1.0f, Color::Copy, &p
+    };
+    Resource::ref(&p);
+}
+
+Color::~Color() {
+    Resource::unref(impl_->pattern);
+    delete impl_;
+}
+
+const Pattern* Color::pattern() const { return impl_->pattern; }
 
 static QString to_qstring(const String& s) {
     return QString::fromUtf8(s.string(), s.length());
@@ -144,6 +159,13 @@ QColor qt_color(const Color* c) {
     return QColor::fromRgbF(r, g, b, c->alpha());
 }
 
+QBrush qt_brush(const Color* c) {
+    QColor q = qt_color(c);
+    const Pattern* p = c != nil ? c->pattern() : nil;
+    if (p == nil || p->rep()->solid()) return QBrush(q);
+    return QBrush(p->rep()->stipple(q, QColor(), false));
+}
+
 /* Brush */
 
 class BrushImpl {
@@ -229,7 +251,8 @@ BrushRep* Brush::rep(Display*) const { return nil; }
 unsigned int Brush::Width() const { return (unsigned int)(impl_->width + 0.5f); }
 
 QPen qt_pen(const Color* c, const Brush* b, float points_per_pixel) {
-    QPen pen(qt_color(c));
+    QPen pen;
+    pen.setBrush(qt_brush(c));
     if (b == nil) return pen;
     qreal w = b->width() / points_per_pixel;
     pen.setWidthF(w);
