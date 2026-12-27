@@ -134,7 +134,7 @@ Clipboard* SetAttrByExprCmd::PostDialog () {
 
 NextInSelectionFunc::NextInSelectionFunc
 (ComTerp* comterp, AttrDialog* attrdialog, Selection* sel, Iterator* i) 
-: AttrListFunc(comterp, attrdialog, nil, i, nil, sel) {
+: CompAttrFunc(comterp, attrdialog, nil, i, nil, sel) {
 
     selection_->First(*compiter_);
     OverlayView* view = (OverlayView*)selection_->GetView(*compiter_);
@@ -156,7 +156,7 @@ void NextInSelectionFunc::execute() {
 
 BothSetAttrFunc::BothSetAttrFunc
 (ComTerp* comterp, AttrDialog* attrdialog, OverlaysComp* comps, Iterator* i, Clipboard* cb) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {}
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {}
 
 void BothSetAttrFunc::execute() { 
 #if 0 // copy of TrueAttrListFunc::execute
@@ -171,7 +171,7 @@ void BothSetAttrFunc::execute() {
 
 DoneSetAttrFunc::DoneSetAttrFunc
 (ComTerp* comterp, AttrDialog* attrdialog, OverlaysComp* comps, Iterator* i, Clipboard* cb, Viewer* v) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {
     viewer_ = v;
 }
 

@@ -20,6 +20,7 @@
 #include <ACE-lite/Log_Msg.h>   // ACE_DEBUG/ACE_ERROR arrive transitively, as in ACE
 #include <ACE-lite/Singleton.h>
 #include <ACE-lite/Synch.h>
+#include <sys/select.h>
 #include <map>
 #include <vector>
 
@@ -79,6 +80,10 @@ private:
     // Soonest timer expiry into `tv'; returns false if no timers pending.
     bool earliest_timer(ACE_Time_Value& tv) const;
     int expire_timers();
+    // Every wait handle_events() does.  Arguments and result are select()'s.
+    // A build with an event loop of its own compiles reactor.c with
+    // ACE_LITE_CUSTOM_WAIT and supplies this, to keep that loop running.
+    static int wait(int nfds, fd_set*, fd_set*, fd_set*, timeval*);
 
     std::map<ACE_HANDLE, ACE_Event_Handler*> read_;
     std::map<ACE_HANDLE, ACE_Event_Handler*> write_;

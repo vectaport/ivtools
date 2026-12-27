@@ -4,14 +4,18 @@
  * needs and no per-display reps.
  */
 
+/* before InterViews, which defines Style and Font as macros */
+#include <QFont>
+#include <QFontInfo>
+#include <QFontMetricsF>
+
 #include <InterViews/brush.h>
 #include <InterViews/color.h>
 #include <InterViews/font.h>
 #include <InterViews/pattern.h>
+#include <InterViews/psfont.h>
 #include <OS/string.h>
 
-#include <QFontInfo>
-#include <QFontMetricsF>
 #include <cstring>
 #include <QString>
 #include <QStringList>
@@ -277,17 +281,29 @@ public:
     float scale;
 };
 
+struct FontStyle {
+    bool bold = false;
+    bool italic = false;
+};
+
 /*
- * Accepts an X logical font description ("-*-helvetica-medium-r-normal--12-*")
- * or "Family size"; anything else is a 12-point Helvetica.
+ * Accepts an X logical font description ("-*-helvetica-medium-r-normal--12-*"),
+ * "Family size", or a PostScript name ("Helvetica-BoldOblique"), which gives
+ * no size; anything else is a 12-point Helvetica.
  */
-static void parse_font_name(const char* name, QString& family, Coord& size) {
+static FontStyle parse_font_name(const char* name, QString& family, Coord& size) {
+    FontStyle style;
     family = "Helvetica";
     size = 12;
     QString s = QString::fromUtf8(name);
+    if (s.startsWith("*-")) s.prepend('-');       /* the * is the foundry */
     if (s.startsWith('-')) {
         QStringList f = s.split('-');
         if (f.size() > 2 && f[2] != "*") family = f[2];
+        if (f.size() > 4) {
+            style.bold = f[3].contains("bold");
+            style.italic = f[4] == "i" || f[4] == "o";
+        }
         if (f.size() > 8 && f[8] != "*" && f[8].toInt() > 0) {
             size = f[8].toInt() / 10.0f;          /* decipoints */
         } else if (f.size() > 7 && f[7] != "*" && f[7].toInt() > 0) {
@@ -301,9 +317,13 @@ static void parse_font_name(const char* name, QString& family, Coord& size) {
             family = s.left(sp);
             size = n;
         } else {
-            family = s;
+            family = s.section('-', 0, 0);
+            QString rest = s.section('-', 1);
+            style.bold = rest.contains("Bold");
+            style.italic = rest.contains("Italic") || rest.contains("Oblique");
         }
     }
+    return style;
 }
 
 static FontImpl* make_font_impl(const char* name, float scale) {
@@ -337,8 +357,10 @@ Coord Font::size() const { return impl_->size; }
 QFont qt_font(const Font* f, float points_per_pixel) {
     QString family;
     Coord unscaled;
-    parse_font_name(f->name(), family, unscaled);
+    FontStyle style = parse_font_name(f->name(), family, unscaled);
     QFont q(family);
+    q.setBold(style.bold);
+    q.setItalic(style.italic);
     q.setPixelSize(int(f->size() / points_per_pixel + 0.5f));
     return q;
 }
@@ -423,6 +445,31 @@ int Font::Index(const char* s, int n, int offset, boolean between) const {
 
 int Font::Width(const char* s) const { return int(width(s, int(strlen(s))) + 0.5f); }
 int Font::Width(const char* s, int n) const { return int(width(s, n) + 0.5f); }
+
+/* PSFont31: its name is the PostScript one, which qt_font() reads */
+
+class PSFontImpl {
+public:
+    std::string name;
+    Coord size;
+};
+
+PSFont31::PSFont31(
+    const char* psname, Coord size, const char* name, float scale
+) : Font(name, scale) {
+    impl_ = new PSFontImpl{psname, size};
+}
+
+PSFont31::~PSFont31() { delete impl_; }
+
+/* Qt finds a stand-in for a font it lacks, as fontconfig does */
+boolean PSFont31::exists(const char*) { return true; }
+
+const char* PSFont31::name() const { return impl_->name.c_str(); }
+const char* PSFont31::encoding() const { return Font::encoding(); }
+Coord PSFont31::size() const { return impl_->size; }
+Coord PSFont31::width(long c) const { return Font::width(c); }
+Coord PSFont31::width(const char* s, int n) const { return Font::width(s, n); }
 
 /* FontFamily: the spike resolves sizes directly through Font's name parsing */
 

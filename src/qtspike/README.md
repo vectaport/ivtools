@@ -14,6 +14,7 @@ QT_QPA_PLATFORM=offscreen ./build/qtspike --grab out.png     # render to a file
 QT_QPA_PLATFORM=offscreen ./build/qtspike --dispatch-test    # check QtDispatcher
 QT_QPA_PLATFORM=offscreen ./build/qtspike --event-test       # check Qt input as Events
 QT_QPA_PLATFORM=offscreen ./build/qtspike --reenter-test     # pump and tear down mid-dispatch
+QT_QPA_PLATFORM=offscreen ./build/qtspike --reactor-test     # the ACE-lite reactor inside Qt's event loop
 QT_QPA_PLATFORM=offscreen ./build/qtspike --canvas-test      # check buffering, damage and repair
 QT_QPA_PLATFORM=offscreen ./build/qtspike --input-test       # check input reaching nested Interactors
 ./build/qtspike --event-demo                                 # click, drag and type by hand
@@ -26,8 +27,8 @@ libtiff is ivtools' own, compiled from `src/TIFF` as the X11 build does.
 It reads uncompressed, PackBits and LZW files; the fax compressions (CCITT
 Group 3 and 4) are left out of both builds.
 
-`--input-test` and `idraw_drive` need Qt's Test module; without that module
-the build leaves those two out.
+`--input-test`, `idraw_drive` and `drawtool_drive` need Qt's Test module;
+without it the build leaves them out.
 
 Programs with their own `main()` have no grab mode, so the Qt backend
 reads two hooks from the environment:
@@ -44,7 +45,15 @@ IVQT_SCRIPT="w 300 m 200 200 t r d 1 m 250 250 m 300 280 u 1 w 100 s out.png q" 
     QT_QPA_PLATFORM=offscreen ./build/idraw_drive            # draw a rectangle, save a picture
 ```
 
-This one opens a menu, draws, deletes and quits without saving, and should
+`drawtool_drive` is the same for `drawtool`. While either `drawtool` runs, a
+picture sent to its import port appears in the drawing:
+
+```bash
+./build/drawtool -import 20001 &
+nc localhost 20001 < picture.ppm
+```
+
+This one, for `idraw_drive`, opens a menu, draws, deletes and quits without saving, and should
 exit with status 0. The menu matters: Qt sets up some of what it tears down
 at exit only once a window has been deleted.
 
@@ -137,6 +146,8 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
+| `qtreactor.cpp` | the ACE-lite reactor's wait, through `QtDispatcher::select()` |
+| `reactortest.cpp` | `--reactor-test`: the reactor and `AceDispatcher` waiting, nesting and closing fds inside Qt's event loop |
 | `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern, rasters and bitmaps, pixels a raster gets late, copying a raster through a clip |
 | `inputtest.cpp` | `--input-test`: X's routing of input among nested windows, polling the pointer, a selection's text |
 | `drive.cpp` | scripted input for a program with its own `main()` |
@@ -421,8 +432,8 @@ and the three earlier suites, run clean under AddressSanitizer.
   native scan code through, which is 0 for macOS's `a` and for a
   synthetic key, so those were never caught. Keycodes are now the scan
   code plus 8, X's own convention.
-- **Not covered yet:** comdraw, and so dlgviewer. Everything below them
-  compiles without X11 headers, but the spike doesn't build it yet.
+- **Not covered yet:** comdraw, and so dlgviewer. ComUnidraw is the one
+  library under them that the spike doesn't build.
 
 ## Step 6 findings
 
@@ -451,6 +462,33 @@ input, clean under AddressSanitizer. What it took:
 - **A selection stays in the process.** Pasting asks its owner here, and with
   no owner here takes the system clipboard's text. Other programs don't see
   idraw's selection.
+
+## Step 7 findings
+
+drawtool runs on Qt, its sources unmodified and those of the libraries under
+it, OverlayUnidraw and ComTerp among them, all but unmodified. Drawing, text,
+fonts, colors, grouping, undo, the file dialogs, and saving and reopening a
+drawing work from scripted input, clean under AddressSanitizer. Images sent to
+its import port arrive while the window is in use, in the middle of a drag or
+behind an open dialog. What it took:
+
+- **The reactor waits in Qt's event loop.** drawtool installs an
+  `AceDispatcher` before any window exists, and registers its import port on
+  the ACE-lite reactor directly. `Display::open()` keeps that dispatcher, and
+  `qtreactor.cpp` gives the reactor a wait that delivers Qt's events.
+- **Handlers run after the wait, not inside a Qt signal.** The reactor asks
+  only which fds are ready. Input for a window ends a wait, as X's connection
+  does, and `Session` then reads it.
+- **Two classes were called `AttrListFunc`,** ComTerp's and one in
+  OverlayUnidraw. macOS's shared libraries keep them apart; one static link
+  can't. OverlayUnidraw's is now `CompAttrFunc`.
+- **`PSFont31` is on Qt's fonts,** where `psfont.c` needs fontconfig. The bold
+  and italic of an X or PostScript font name now show, so the Font menu's
+  entries look as they do on X.
+- **The clippoly sources stay out,** as they do of an imake build without that
+  optional library.
+- **An import still blocks while its client is slow.** The reactor calls the
+  handler at the first byte, and the handler reads to the end, as on X.
 
 ## On the iPad simulator
 
