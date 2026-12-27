@@ -6,6 +6,7 @@
 #define qtdispatcher_h
 
 #include <Dispatch/dispatcher.h>
+#include <sys/select.h>
 #include <map>
 #include <set>
 #include <utility>
@@ -35,6 +36,11 @@ public:
     // Collect Qt's window input and repaint, running no IOHandler: for a
     // caller polling the pointer, which on X is only a server round trip.
     static void pump();
+
+    // select() for a loop that isn't this dispatcher's, with Qt's events
+    // delivered during the wait.  Window input ends it early, with whatever
+    // is ready then, perhaps nothing.
+    static int select(int nfds, fd_set* r, fd_set* w, fd_set* e, timeval*);
 protected:
     virtual void attach(int fd, DispatcherMask, IOHandler*);
     virtual void detach(int fd);
@@ -54,6 +60,8 @@ private:
     unsigned long handled_;
     bool drain_posted_;
     QObject* context_;
+
+    static void wait(QEventLoop&, long long limit);
 
     // Nested loops are per thread, not per dispatcher.
     static std::vector<QEventLoop*> waiting_;

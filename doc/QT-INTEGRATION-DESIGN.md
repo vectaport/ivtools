@@ -232,11 +232,16 @@ The fds that remain a question are the ones not on `Dispatcher` at all:
 - **The fds ComTerp and DrawServ poll themselves**, by calling
   `reactor->handle_events()` directly.
 
-In a Qt build the reactor has to become a guest too. That means either a
-notifier per fd inside `ACE-lite/reactor.c`, or `ComterpHandler`'s sockets
-linked as `IOHandler`s under `QtDispatcher`. That choice is what actually
-decides whether `update()` goes from two mechanisms to one. The spike
-doesn't exercise it.
+In a Qt build the reactor is a guest too, and still the `Dispatcher`
+through `AceDispatcher`, so nothing above it changes. Its one blocking
+`select()` is `ACE_Reactor::wait()`, which a Qt build supplies:
+`QtDispatcher::select()` puts a notifier on each fd, runs a `QEventLoop`
+until one fires, input arrives or the time is up, and then asks the real
+`select()` what is ready. The reactor keeps its own timers and dispatches
+its own handlers, after the loop has returned rather than from inside a
+Qt signal. So `update()`, `AceDispatcher` and DrawServ's polls all go
+through one mechanism. An external libACE has no such hook, so a Qt build
+uses the in-tree ACE-lite.
 
 **Scoping the `QEvent`→`Event` translation against `Window::receive()`
 and `Window::target()`.** Done, and it ports directly. The widget host
@@ -293,9 +298,13 @@ the stack. What it established:
 - **The stack of nested waits belongs to the thread,** not to any one
   dispatcher.
 
-Not yet audited, because neither exists yet: a Qt-side analog of
-`ComterpHandler`, and the ACE-lite reactor as a guest. Each gets the same
-treatment, with `--reenter-test` as the template, when it is built.
+`--reactor-test` does the same for the ACE-lite reactor as a guest: waits
+nested in its handlers and in Qt's callbacks, and fds closed under an outer
+wait. When one wait nests in another, the outer one returns as soon as the
+inner has, so that the reactor starts over with its current fds.
+
+`ComterpHandler` needs no Qt-side analog, but its teardown under a nested
+`update()` is not yet audited on Qt. That comes with comdraw.
 
 ## 4. Where X11 reaches above InterViews
 
@@ -500,7 +509,9 @@ So A's interface wants three things from each backend:
 2. B, the public `Canvas` additions: done.
 3. A, pattern fills, rasters and `OverlayPainter`: done.
 4. idraw, which links nothing above UniIdraw and so doesn't wait for A: runs on Qt.
-5. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
+5. drawtool, with the ACE-lite reactor as its `Dispatcher`: runs on Qt.
+6. comdraw, which adds stdin and `update()`, and then drawserv.
+7. Then the Qt work is backends only — a Qt `CanvasRep`/`Window`/`Event`
    for 3.1 and a Qt `Painter` for 2.6 — with nothing above them changing.
 
 ### iOS, if it becomes a target

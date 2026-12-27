@@ -66,7 +66,7 @@ protected:
 //: interpreter command for plugging together AttrDialog and SetAttrByExprCmd.
 // interpreter command used to iterate over all the components in the current 
 // selection.
-class NextInSelectionFunc : public AttrListFunc {
+class NextInSelectionFunc : public CompAttrFunc {
 public:
     NextInSelectionFunc(ComTerp*, AttrDialog*, Selection* sel, Iterator* i);
     virtual void execute();
@@ -77,7 +77,7 @@ public:
 // interpreter command used to do nothing whether the attribute expression
 // evalutes to true or false, because the assignment of values by interpreting
 // assignment commands has already occurred.
-class BothSetAttrFunc : public AttrListFunc {
+class BothSetAttrFunc : public CompAttrFunc {
 public:
     BothSetAttrFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb);
     virtual void execute();
@@ -87,7 +87,7 @@ public:
 //: interpreter command for plugging together AttrDialog and SetAttrByExprCmd.
 // interpreter command used to indicate when done iterating over all the components 
 // in the current selection.
-class DoneSetAttrFunc : public AttrListFunc {
+class DoneSetAttrFunc : public CompAttrFunc {
 public:
     DoneSetAttrFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb, Viewer* v);
     virtual void execute();

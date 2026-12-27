@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <typeinfo>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -82,10 +83,14 @@ Display* Display::open(const char*) {
         static char* argv[] = { name, nullptr };
         new QApplication(argc, argv);
     }
-    /* Session's loop runs the Dispatcher, so it must be Qt's guest */
+    /* Session's loop runs the Dispatcher, so it must be Qt's guest: this one,
+     * or one the program has already installed */
     static bool guest = false;
     if (!guest) {
-        Dispatcher::instance(new QtDispatcher);
+        Dispatcher& installed = Dispatcher::instance();
+        if (typeid(installed) == typeid(Dispatcher)) {
+            Dispatcher::instance(new QtDispatcher);
+        }
         guest = true;
         atexit(forget_deferred);
     }

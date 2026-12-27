@@ -65,10 +65,10 @@ protected:
 
 class AttrDialogImpl;
 
-class AttrListFunc : public ComFunc {
+class CompAttrFunc : public ComFunc {
 public:
-    AttrListFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb, Selection* sel=nil);
-    virtual ~AttrListFunc();
+    CompAttrFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb, Selection* sel=nil);
+    virtual ~CompAttrFunc();
 
 protected:
     AttrDialog* attrdialog_;
@@ -83,7 +83,7 @@ class OverlaysComp;
 //: interpreter command for plugging together AttrDialog and SlctByAttrCmd.
 // interpreter command used to iterate over all the components in an editor.
 // selection.
-class NextAttrListFunc : public AttrListFunc {
+class NextAttrListFunc : public CompAttrFunc {
 public:
     NextAttrListFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb);
     virtual void execute();
@@ -92,7 +92,7 @@ public:
 //: interpreter command for plugging together AttrDialog and SlctByAttrCmd.
 // interpreter command for adding component to current selection when 
 // attribute expression evaluates to true.
-class TrueAttrListFunc : public AttrListFunc {
+class TrueAttrListFunc : public CompAttrFunc {
 public:
     TrueAttrListFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb);
     virtual void execute();
@@ -102,7 +102,7 @@ public:
 //: interpreter command for plugging together AttrDialog and SlctByAttrCmd.
 // interpreter command used to not add a component to current selection when 
 // attribute expression evaluates to false.
-class FalseAttrListFunc : public AttrListFunc {
+class FalseAttrListFunc : public CompAttrFunc {
 public:
     FalseAttrListFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb);
     virtual void execute();
@@ -110,7 +110,7 @@ public:
 
 //: interpreter command for plugging together AttrDialog and SlctByAttrCmd.
 // interpreter command used to indicate when done iterating over components.
-class DoneAttrListFunc : public AttrListFunc {
+class DoneAttrListFunc : public CompAttrFunc {
 public:
     DoneAttrListFunc(ComTerp*, AttrDialog*, OverlaysComp* comps, Iterator* i, Clipboard* cb, Viewer* v);
     virtual void execute();

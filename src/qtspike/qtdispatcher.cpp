@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include <sys/time.h>
+#include <memory>
 
 static QSocketNotifier::Type notifier_type(Dispatcher::DispatcherMask mask) {
     switch (mask) {
@@ -175,6 +176,10 @@ void QtDispatcher::pump() {
     pumping_ = outer;
 }
 
+static long long milliseconds(const timeval* t) {
+    return t == nullptr ? -1 : t->tv_sec * 1000LL + (t->tv_usec + 999) / 1000;
+}
+
 // A nested dispatch runs a QEventLoop until some IOHandler runs or the
 // timeout passes; Qt's own events are delivered meanwhile.  dispatch() and
 // dispatch(sec, usec) in the base class both arrive here.
@@ -184,15 +189,18 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
         drain_ready();
         return true;
     }
-    long long limit = -1;
-    if (howlong != nil) {
-        limit = howlong->tv_sec * 1000LL + (howlong->tv_usec + 999) / 1000;
-    }
+    long long limit = milliseconds(howlong);
     if (limit == 0) {
         QCoreApplication::processEvents();
         return activity_ != start;
     }
     QEventLoop loop;
+    wait(loop, limit);
+    return activity_ != start;
+}
+
+// Run loop until wake() or the limit, in milliseconds; a negative one is none.
+void QtDispatcher::wait(QEventLoop& loop, long long limit) {
     QTimer deadline;
     deadline.setSingleShot(true);
     deadline.setTimerType(Qt::PreciseTimer);
@@ -201,5 +209,51 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
     waiting_.push_back(&loop);
     loop.exec();
     waiting_.pop_back();
-    return activity_ != start;
+}
+
+typedef std::vector<std::unique_ptr<QSocketNotifier> > Notifiers;
+
+// The notifiers of the innermost waiting select().  A nested select() takes
+// the input an outer one waits for, and what runs next may close its fds.  So
+// an outer one's are dropped when another starts, and it returns once that
+// one has, to be called again with the fds of the moment.
+static Notifiers* selecting = nullptr;
+
+int QtDispatcher::select(int nfds, fd_set* r, fd_set* w, fd_set* e, timeval* howlong) {
+    if (QCoreApplication::instance() == nullptr) return ::select(nfds, r, w, e, howlong);
+    Notifiers* outer = selecting;
+    if (outer != nullptr) outer->clear();
+    long long limit = milliseconds(howlong);
+    timeval now = {0, 0};
+    // Files are always ready to select(), but Qt's notifiers may not take them.
+    fd_set ready[3];
+    fd_set* sets[] = { r, w, e };
+    fd_set* copies[3];
+    for (int m = 0; m < 3; ++m) {
+        if (sets[m] != nullptr) ready[m] = *sets[m];
+        copies[m] = sets[m] != nullptr ? &ready[m] : nullptr;
+    }
+    if (::select(nfds, copies[0], copies[1], copies[2], &now) != 0) limit = 0;
+    if (limit == 0) {
+        QCoreApplication::processEvents(QEventLoop::ExcludeSocketNotifiers);
+    } else {
+        Notifiers mine;
+        selecting = &mine;
+        QEventLoop loop;
+        const Dispatcher::DispatcherMask masks[] = { ReadMask, WriteMask, ExceptMask };
+        for (int m = 0; m < 3; ++m) {
+            for (int fd = 0; sets[m] != nullptr && fd < nfds; ++fd) {
+                if (!FD_ISSET(fd, sets[m])) continue;
+                mine.emplace_back(new QSocketNotifier(fd, notifier_type(masks[m])));
+                QObject::connect(
+                    mine.back().get(), &QSocketNotifier::activated, &loop, &QEventLoop::quit
+                );
+            }
+        }
+        wait(loop, limit);
+        selecting = outer;
+    }
+    if (outer != nullptr) wake();
+    now.tv_sec = now.tv_usec = 0;
+    return ::select(nfds, r, w, e, &now);
 }

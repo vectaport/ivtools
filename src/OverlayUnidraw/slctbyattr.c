@@ -123,7 +123,7 @@ Clipboard* SlctByAttrCmd::PostDialog () {
 }
 
 
-AttrListFunc::AttrListFunc(ComTerp* comterp, AttrDialog* attrdialog, 
+CompAttrFunc::CompAttrFunc(ComTerp* comterp, AttrDialog* attrdialog,
 			   OverlaysComp* comps, Iterator* i, 
 			   Clipboard* cb, Selection* sel)
 : ComFunc(comterp) 
@@ -136,7 +136,7 @@ AttrListFunc::AttrListFunc(ComTerp* comterp, AttrDialog* attrdialog,
     selection_ = sel;
 }
 
-AttrListFunc::~AttrListFunc() {
+CompAttrFunc::~CompAttrFunc() {
     Unref(attrdialog_);
 }
 
@@ -145,7 +145,7 @@ AttrListFunc::~AttrListFunc() {
 
 NextAttrListFunc::NextAttrListFunc
 (ComTerp* comterp, AttrDialog* attrdialog, OverlaysComp* comps, Iterator* i, Clipboard* cb) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {
     comps_->First(*compiter_);
     OverlayComp* comp = (OverlayComp*)comps_->GetComp(*compiter_);
     if (comp)
@@ -164,7 +164,7 @@ void NextAttrListFunc::execute() {
 
 TrueAttrListFunc::TrueAttrListFunc
 (ComTerp* comterp, AttrDialog* attrdialog, OverlaysComp* comps, Iterator* i, Clipboard* cb) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {}
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {}
 
 void TrueAttrListFunc::execute() { 
     OverlayComp* comp = (OverlayComp*)comps_->GetComp(*compiter_);
@@ -177,7 +177,7 @@ void TrueAttrListFunc::execute() {
 
 FalseAttrListFunc::FalseAttrListFunc
 (ComTerp* comterp, AttrDialog* attrdialog,  OverlaysComp* comps, Iterator* i, Clipboard* cb) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {}
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {}
 
 void FalseAttrListFunc::execute() { 
     push_stack(ComValue::falseval());
@@ -188,7 +188,7 @@ void FalseAttrListFunc::execute() {
 
 DoneAttrListFunc::DoneAttrListFunc
 (ComTerp* comterp, AttrDialog* attrdialog, OverlaysComp* comps, Iterator* i, Clipboard* cb, Viewer* v) 
-: AttrListFunc(comterp, attrdialog, comps, i, cb) {
+: CompAttrFunc(comterp, attrdialog, comps, i, cb) {
     viewer_ = v;
 }
 

@@ -240,6 +240,12 @@ static bool acelite_still_ready(ACE_HANDLE fd, int which) {
     return ::select(fd + 1, r, w, e, &nowait) > 0;
 }
 
+#ifndef ACE_LITE_CUSTOM_WAIT
+int ACE_Reactor::wait(int nfds, fd_set* r, fd_set* w, fd_set* e, timeval* tv) {
+    return ::select(nfds, r, w, e, tv);
+}
+#endif
+
 int ACE_Reactor::handle_events() { return handle_events((ACE_Time_Value*)0); }
 
 int ACE_Reactor::handle_events(ACE_Time_Value& max_wait_time) {
@@ -316,7 +322,7 @@ int ACE_Reactor::handle_events(ACE_Time_Value* max_wait_time) {
     }
 
     int nready = (maxfd >= 0 || tvp)
-        ? ::select(maxfd + 1, &rset, &wset, &eset, tvp)
+        ? wait(maxfd + 1, &rset, &wset, &eset, tvp)
         : 0;
     if (nready < 0) {
         return -1;  // EINTR etc.; caller loops again

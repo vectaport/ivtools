@@ -13,6 +13,7 @@ int dispatch_test();
 int event_test();
 int event_demo(const char* grab);
 int reenter_test();
+int reactor_test();
 int canvas_test();
 int input_test();
 
@@ -34,6 +35,12 @@ int main(int argc, char** argv) {
     if (argc > 1 && QString(argv[1]) == "--reenter-test") {
         return reenter_test();
     }
+#ifdef HAVE_ACE
+    /* --reactor-test checks the ACE-lite reactor waiting in Qt's event loop */
+    if (argc > 1 && QString(argv[1]) == "--reactor-test") {
+        return reactor_test();
+    }
+#endif
     /* --canvas-test checks Canvas's buffer and damage interface */
     if (argc > 1 && QString(argv[1]) == "--canvas-test") {
         return canvas_test();
