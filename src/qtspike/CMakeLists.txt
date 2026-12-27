@@ -63,13 +63,21 @@ target_include_directories(ivqt PUBLIC ${IVSRC}/include ${IVSRC}/include/ivstd)
 target_compile_definitions(ivqt PUBLIC cplusplus_2_1)
 target_compile_options(ivqt PUBLIC -Wno-deprecated-register -Wno-write-strings)
 target_link_libraries(ivqt PUBLIC Qt6::Widgets)
+# the sources that call system() or wordexp(), which iOS doesn't have
+if(IOS)
+    set_source_files_properties(${IVSRC}/ComTerp/ctrlfunc.c ${IVSRC}/ComTerp/soundfunc.c
+        ${IVSRC}/OverlayUnidraw/oved.c ${IVSRC}/OverlayUnidraw/ovexport.c
+        ${IVSRC}/OverlayUnidraw/ovprint.c ${IVSRC}/Unidraw/catcmds.c PROPERTIES
+        COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/iosprocess.h")
+endif()
 
 # ivtools' own libtiff, with the options imake gives it on a Mac; glibc hides
 # the BSD types it uses under _XOPEN_SOURCE.  Its Group 3 and 4 decoding
 # tables come from a program run during the build, compiled for the machine
 # building even when the target is iOS.
 if(CMAKE_HOST_APPLE)
-    set(HOST_CC xcrun --sdk macosx clang)
+    # Xcode's environment names the iOS deployment target, which -target overrides
+    set(HOST_CC xcrun --sdk macosx clang -target ${CMAKE_HOST_SYSTEM_PROCESSOR}-apple-macos11)
 else()
     set(HOST_CC ${CMAKE_C_COMPILER})
 endif()
@@ -151,87 +159,85 @@ target_include_directories(dclock PRIVATE ${IVSRC}/include/IV-2_6)
 target_compile_definitions(dclock PRIVATE iv2_6_compatible)
 
 # idraw, its sources and those of the Unidraw libraries under it unmodified
-if(NOT IOS)
-    file(GLOB UNIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/Unidraw/*.c)
-    file(GLOB UNIIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/UniIdraw/*.c)
-    set_source_files_properties(${UNIDRAW_FILES} ${UNIIDRAW_FILES} ${IVSRC}/idraw/main.c
-        PROPERTIES LANGUAGE CXX)
-    add_library(unidrawqt STATIC ${UNIDRAW_FILES})
-    target_link_libraries(unidrawqt PUBLIC ivqt)
-    iv_program(idraw ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES})
-    target_link_libraries(idraw PRIVATE unidrawqt)
-    target_include_directories(idraw PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
-    target_compile_definitions(idraw PRIVATE iv2_6_compatible)
-    # the same program taking its input from a script, for tests
-    if(TARGET Qt6::Test)
-        iv_program(idraw_drive ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES} drive.cpp)
-        target_link_libraries(idraw_drive PRIVATE unidrawqt Qt6::Test)
-        target_include_directories(idraw_drive PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
-        target_compile_definitions(idraw_drive PRIVATE iv2_6_compatible)
-        set_source_files_properties(drive.cpp PROPERTIES SKIP_AUTOMOC ON)
-    endif()
+file(GLOB UNIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/Unidraw/*.c)
+file(GLOB UNIIDRAW_FILES CONFIGURE_DEPENDS ${IVSRC}/UniIdraw/*.c)
+set_source_files_properties(${UNIDRAW_FILES} ${UNIIDRAW_FILES} ${IVSRC}/idraw/main.c
+    PROPERTIES LANGUAGE CXX)
+add_library(unidrawqt STATIC ${UNIDRAW_FILES})
+target_link_libraries(unidrawqt PUBLIC ivqt)
+iv_program(idraw ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES})
+target_link_libraries(idraw PRIVATE unidrawqt)
+target_include_directories(idraw PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
+target_compile_definitions(idraw PRIVATE iv2_6_compatible)
+# the same program taking its input from a script, for tests
+if(TARGET Qt6::Test AND NOT IOS)
+    iv_program(idraw_drive ${IVSRC}/idraw/main.c ${UNIIDRAW_FILES} drive.cpp)
+    target_link_libraries(idraw_drive PRIVATE unidrawqt Qt6::Test)
+    target_include_directories(idraw_drive PRIVATE ${IVSRC} ${IVSRC}/include/IV-2_6)
+    target_compile_definitions(idraw_drive PRIVATE iv2_6_compatible)
+    set_source_files_properties(drive.cpp PROPERTIES SKIP_AUTOMOC ON)
 endif()
 
 # drawtool, its sources and those of the libraries under it unmodified
-if(NOT IOS)
-    # the .c files of some src directories, as C++
-    function(iv_sources var)
-        set(files)
-        foreach(dir ${ARGN})
-            file(GLOB found CONFIGURE_DEPENDS ${IVSRC}/${dir}/*.c)
-            list(APPEND files ${found})
-        endforeach()
-        set_source_files_properties(${files} PROPERTIES LANGUAGE CXX)
-        set(${var} ${files} PARENT_SCOPE)
-    endfunction()
+# the .c files of some src directories, as C++
+function(iv_sources var)
+    set(files)
+    foreach(dir ${ARGN})
+        file(GLOB found CONFIGURE_DEPENDS ${IVSRC}/${dir}/*.c)
+        list(APPEND files ${found})
+    endforeach()
+    set_source_files_properties(${files} PROPERTIES LANGUAGE CXX)
+    set(${var} ${files} PARENT_SCOPE)
+endfunction()
 
-    # the interpreter, and the ACE-lite reactor waiting in Qt's event loop
-    iv_sources(COMTERP_FILES ComUtil Attribute Time ComTerp ACE-lite AceDispatch)
-    add_library(comterpqt STATIC ${COMTERP_FILES} qtreactor.cpp)
-    target_link_libraries(comterpqt PUBLIC ivqt)
-    target_include_directories(comterpqt PUBLIC ${IVSRC} ${IVSRC}/include/ACE-lite)
-    target_compile_definitions(comterpqt PUBLIC HAVE_ACE __ACE_INLINE__)
-    set_source_files_properties(${IVSRC}/ACE-lite/reactor.c PROPERTIES
-        COMPILE_DEFINITIONS ACE_LITE_CUSTOM_WAIT)
-    set_source_files_properties(${IVSRC}/ComUtil/errsys.c PROPERTIES COMPILE_DEFINITIONS
-        "ABSLIBALLDIR=\"/usr/local/lib/ivtools/\";RELLIBALLDIR=\"ivtools/lib/ivtools/\"")
+# the interpreter, and the ACE-lite reactor waiting in Qt's event loop
+iv_sources(COMTERP_FILES ComUtil Attribute Time ComTerp ACE-lite AceDispatch)
+add_library(comterpqt STATIC ${COMTERP_FILES} qtreactor.cpp)
+target_link_libraries(comterpqt PUBLIC ivqt)
+target_include_directories(comterpqt PUBLIC ${IVSRC} ${IVSRC}/include/ACE-lite)
+target_compile_definitions(comterpqt PUBLIC HAVE_ACE __ACE_INLINE__)
+set_source_files_properties(${IVSRC}/ACE-lite/reactor.c PROPERTIES
+    COMPILE_DEFINITIONS ACE_LITE_CUSTOM_WAIT)
+set_source_files_properties(${IVSRC}/ComUtil/errsys.c PROPERTIES COMPILE_DEFINITIONS
+    "ABSLIBALLDIR=\"/usr/local/lib/ivtools/\";RELLIBALLDIR=\"ivtools/lib/ivtools/\"")
 
+if(TARGET qtspike)
     target_sources(qtspike PRIVATE reactortest.cpp)
     target_link_libraries(qtspike PRIVATE comterpqt)
+endif()
 
-    iv_sources(GLYPH_FILES IVGlyph AttrGlyph ComGlyph TopoFace)
-    add_library(ivglyphqt STATIC ${GLYPH_FILES})
-    target_link_libraries(ivglyphqt PUBLIC comterpqt)
+iv_sources(GLYPH_FILES IVGlyph AttrGlyph ComGlyph TopoFace)
+add_library(ivglyphqt STATIC ${GLYPH_FILES})
+target_link_libraries(ivglyphqt PUBLIC comterpqt)
 
-    # OverlayUnidraw mixes sources on the 2.6 classes with ones on 3.1's,
-    # which imake's Obj31 and ObjACE mark: those look in IV-2_6 last.
-    iv_sources(OVERLAY_FILES OverlayUnidraw)
-    # these need the optional clippoly library
-    list(FILTER OVERLAY_FILES EXCLUDE REGEX "/(ovclip|cliplinepoly|clippoly)\\.c$")
-    set(OVERLAY31_FILES ${OVERLAY_FILES})
-    set(OVERLAY31 grloctool ovabout ovcamcmds ovchainview ovcmds ovctrl ovexport ovfixview
-        ovgdialog ovimport ovipcmds ovkit ovprint ovshowhide setattrbyexpr setattrcmd
-        slctbyattr aceimport)
-    list(JOIN OVERLAY31 "|" OVERLAY31_NAMES)
-    list(FILTER OVERLAY31_FILES INCLUDE REGEX "/(${OVERLAY31_NAMES})\\.c$")
-    list(REMOVE_ITEM OVERLAY_FILES ${OVERLAY31_FILES})
-    add_library(overlay31qt OBJECT ${OVERLAY31_FILES})
-    target_link_libraries(overlay31qt PUBLIC ivglyphqt unidrawqt)
-    target_include_directories(overlay31qt PRIVATE
-        ${IVSRC}/include ${IVSRC}/include/IV-2_6 ${IVSRC}/OverlayUnidraw)
-    target_compile_definitions(overlay31qt PRIVATE iv2_6_incompatible iv2_6_compatible)
-    add_library(overlayqt STATIC ${OVERLAY_FILES} ${UNIIDRAW_FILES} $<TARGET_OBJECTS:overlay31qt>)
-    target_link_libraries(overlayqt PUBLIC ivglyphqt unidrawqt)
-    target_include_directories(overlayqt PUBLIC ${IVSRC}/include/IV-2_6)
-    target_compile_definitions(overlayqt PUBLIC iv2_6_compatible)
+# OverlayUnidraw mixes sources on the 2.6 classes with ones on 3.1's,
+# which imake's Obj31 and ObjACE mark: those look in IV-2_6 last.
+iv_sources(OVERLAY_FILES OverlayUnidraw)
+# these need the optional clippoly library
+list(FILTER OVERLAY_FILES EXCLUDE REGEX "/(ovclip|cliplinepoly|clippoly)\\.c$")
+set(OVERLAY31_FILES ${OVERLAY_FILES})
+set(OVERLAY31 grloctool ovabout ovcamcmds ovchainview ovcmds ovctrl ovexport ovfixview
+    ovgdialog ovimport ovipcmds ovkit ovprint ovshowhide setattrbyexpr setattrcmd
+    slctbyattr aceimport)
+list(JOIN OVERLAY31 "|" OVERLAY31_NAMES)
+list(FILTER OVERLAY31_FILES INCLUDE REGEX "/(${OVERLAY31_NAMES})\\.c$")
+list(REMOVE_ITEM OVERLAY_FILES ${OVERLAY31_FILES})
+add_library(overlay31qt OBJECT ${OVERLAY31_FILES})
+target_link_libraries(overlay31qt PUBLIC ivglyphqt unidrawqt)
+target_include_directories(overlay31qt PRIVATE
+    ${IVSRC}/include ${IVSRC}/include/IV-2_6 ${IVSRC}/OverlayUnidraw)
+target_compile_definitions(overlay31qt PRIVATE iv2_6_incompatible iv2_6_compatible)
+add_library(overlayqt STATIC ${OVERLAY_FILES} ${UNIIDRAW_FILES} $<TARGET_OBJECTS:overlay31qt>)
+target_link_libraries(overlayqt PUBLIC ivglyphqt unidrawqt)
+target_include_directories(overlayqt PUBLIC ${IVSRC}/include/IV-2_6)
+target_compile_definitions(overlayqt PUBLIC iv2_6_compatible)
 
-    set_source_files_properties(${IVSRC}/drawtool/main.c PROPERTIES LANGUAGE CXX)
-    iv_program(drawtool ${IVSRC}/drawtool/main.c)
-    target_link_libraries(drawtool PRIVATE overlayqt)
-    if(TARGET Qt6::Test)
-        iv_program(drawtool_drive ${IVSRC}/drawtool/main.c drive.cpp)
-        target_link_libraries(drawtool_drive PRIVATE overlayqt Qt6::Test)
-    endif()
+set_source_files_properties(${IVSRC}/drawtool/main.c PROPERTIES LANGUAGE CXX)
+iv_program(drawtool ${IVSRC}/drawtool/main.c)
+target_link_libraries(drawtool PRIVATE overlayqt)
+if(TARGET Qt6::Test AND NOT IOS)
+    iv_program(drawtool_drive ${IVSRC}/drawtool/main.c drive.cpp)
+    target_link_libraries(drawtool_drive PRIVATE overlayqt Qt6::Test)
 endif()
 
 # x11/xtree.cpp, unmodified: Session, ApplicationWindow and run_window on Qt

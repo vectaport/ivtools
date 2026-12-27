@@ -82,7 +82,7 @@ installed `libIV` and Python's PIL:
 
 ### iPad simulator
 
-`dclock` and `ivtree` also build as iOS apps. That takes a Qt built for
+`dclock`, `ivtree` and `drawtool` also build as iOS apps. That takes a Qt built for
 the simulator, static as all iOS Qt is, which needs the desktop Qt above as
 its host:
 
@@ -146,6 +146,7 @@ under Settings → General → VPN & Device Management.
 | `glyphwidget.h`, `glyphwidget.cpp` | the `QWidget` host: allocate, draw, and pick input as `Window` does |
 | `eventtest.cpp` | `--event-test`: picking, X's state and keysym conventions, a grab, a drag loop |
 | `reentertest.cpp` | `--reenter-test`: nested pumps from inside handlers, and fds, timers, the dispatcher and the window torn down while a caller is on the stack |
+| `iosprocess.h` | `system()` and `wordexp()` for an iOS build, where both are unavailable: they report failure |
 | `qtreactor.cpp` | the ACE-lite reactor's wait, through `QtDispatcher::select()` |
 | `reactortest.cpp` | `--reactor-test`: the reactor and `AceDispatcher` waiting, nesting and closing fds inside Qt's event loop |
 | `canvastest.cpp` | `--canvas-test`: drawing outside `paintEvent()`, buffering, presenting a rectangle, repairs confined to the damage, colors painted through a pattern, rasters and bitmaps, pixels a raster gets late, copying a raster through a clip |

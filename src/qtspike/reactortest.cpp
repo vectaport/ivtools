@@ -15,6 +15,7 @@
 
 #include <fcntl.h>
 #include <functional>
+#include <signal.h>
 #include <stdio.h>
 #include <unistd.h>
 
@@ -59,7 +60,18 @@ public:
 
 static void put(int fd) { if (::write(fd, "x", 1) != 1) perror("write"); }
 
+// A signal, since the loop a Qt timer needs may be what is stuck.
+static void out_of_time(int) {
+    static const char msg[] = "FAIL: the check after the last one above never finished\n";
+    ssize_t n = ::write(STDOUT_FILENO, msg, sizeof(msg) - 1);
+    (void)n;
+    _exit(1);
+}
+
 int reactor_test() {
+    setvbuf(stdout, nullptr, _IOLBF, 0);    // keep the checks printed before a timeout
+    signal(SIGALRM, out_of_time);
+    ::alarm(20);
     ACE_Reactor* reactor = new ACE_Reactor;    // the AceDispatcher deletes it
     int p[2], q[2];
     if (pipe(p) != 0 || pipe(q) != 0) return 1;
@@ -196,6 +208,7 @@ int reactor_test() {
     d.unlink(p[0]);
 
     for (int fd : { p[0], p[1], q[0], q[1] }) close(fd);
+    ::alarm(0);
     printf("%s\n", failures ? "reactor test FAILED" : "reactor test passed");
     return failures ? 1 : 0;
 }
