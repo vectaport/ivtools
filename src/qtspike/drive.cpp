@@ -15,6 +15,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPainter>
 #include <QPointer>
@@ -58,6 +59,14 @@ static Qt::MouseButton button(const QString& n) {
     return n == "1" ? Qt::LeftButton : n == "2" ? Qt::MiddleButton : Qt::RightButton;
 }
 
+/* QTest numbers its events instead of timing them; time them, so that a
+ * quick second press is a double click and a slow release a drag */
+static void stamp() {
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+    QTest::lastMouseTimestamp = 1000 + int(clock.elapsed());
+}
+
 static void step() {
     if (!mainwin) {
         for (QWidget* w : QApplication::topLevelWidgets()) {
@@ -73,6 +82,7 @@ static void step() {
     /* armed first: a step may not return until later ones have run */
     QTimer::singleShot(op == "w" ? args[0].toInt() : 30, step);
 
+    stamp();
     QPoint at = QCursor::pos();
     if (op == "m") {
         at = mainwin->mapToGlobal(QPoint(args[0].toInt(), args[1].toInt()));

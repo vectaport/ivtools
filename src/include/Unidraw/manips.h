@@ -151,6 +151,22 @@ public:
     virtual boolean Manipulating(Event&);
 
     GrowingVertices* GetGrowingVertices();
+
+    virtual void Grasp(Event&);
+protected:
+    void Tack(Coord x, Coord y);
+    boolean Near(const Event&, Coord x, Coord y, int distance);
+    boolean Finish(const Event&);
+    boolean Release(Event&);
+protected:
+    Coord _pressx, _pressy;         // where the last left press was
+    unsigned long _presstime;
+    boolean _pressed;               // the left button is still down from it
+    boolean _grasping;              // it was the press that began this
+    Coord _putx, _puty;             // where it puts a vertex, constrained
+    Coord _tackx, _tacky;           // the last vertex put down
+    boolean _tacked;                // there is one
+    boolean _retacked;              // the last press was on top of it
 };
 
 //: continuous vertex manipulator

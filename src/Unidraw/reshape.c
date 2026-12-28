@@ -48,6 +48,9 @@ boolean ReshapeTool::IsA (ClassId id) {
 ReshapeTool::ReshapeTool (ControlInfo* m) : Tool(m) { }
 Tool* ReshapeTool::Copy () { return new ReshapeTool(CopyControlInfo()); }
 
+/* how far (pixels) a press may miss a shape and still pick it up, for a finger */
+static const int REACH = 15;
+
 Manipulator* ReshapeTool::CreateManipulator (
     Viewer* v, Event& e, Transformer* rel
 ) {
@@ -58,6 +61,10 @@ Manipulator* ReshapeTool::CreateManipulator (
     Iterator i;
 
     newSel = views->ViewIntersecting(e.x-SLOP, e.y-SLOP, e.x+SLOP, e.y+SLOP);
+    if (newSel->IsEmpty()) {
+        delete newSel;
+        newSel = views->ViewIntersecting(e.x-REACH, e.y-REACH, e.x+REACH, e.y+REACH);
+    }
     if (!newSel->IsEmpty()) {
         s->Clear();
         newSel->First(i);

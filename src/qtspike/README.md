@@ -511,4 +511,11 @@ two to the backend.
   the safe-area margins.
 - **Rotation is a resize.** Turning the iPad arrives as a configure event,
   and dclock's own `Resize()` re-lays the digits out for landscape.
+- **Shapes made of vertices finish without a middle button.** A double tap
+  ends a polygon, multi-line or spline, and a press can be dragged before it
+  puts its vertex down. With Alter, dragging a vertex and lifting is the
+  whole edit; tapping one instead starts adding vertices after it, up to a
+  double tap. `VertexManip` does this for a mouse as well.
+- **A quick second press is a `MouseButtonDblClick`.** Qt sends it in place
+  of the press, and for touch however far apart the two taps are.
 

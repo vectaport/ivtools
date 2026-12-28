@@ -208,7 +208,7 @@ const char* OverlayKit::mouse_poly = "l-click: Start Polygon; m-drag: Move; r-cl
 const char* OverlayKit::mouse_cspl = "l-drag: Start Closed Spline; m-drag: Move; r-click/drag: Select";
 const char* OverlayKit::mouse_anno = "l-click: Annotate; m-drag: Move; r-click/drag: Select";
 const char* OverlayKit::mouse_attr = "l-click: Edit Attributes; m-drag: Move; r-click/drag: Select";
-const char* OverlayKit::mouse_tack = "l-click: Tack Down; m-click: Tack and Finish; r-click: Remove Last Tack";
+const char* OverlayKit::mouse_tack = "l-click: Tack Down; double- or m-click: Finish; r-click: Remove Last Tack";
 #ifdef CLIPPOLY
 const char* OverlayKit::mouse_clipr = "l-drag: Clip MultiLines in Box; m-drag: Move; r-click/drag: Select";
 #else

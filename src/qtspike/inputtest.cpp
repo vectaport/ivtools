@@ -197,6 +197,8 @@ int input_test() {
     expect("left:enter left:motion", "a held pointer comes back in");
     QTest::mouseRelease(w, Qt::LeftButton, {}, in(left));
     expect("left:up", "the release goes to the window it is over");
+    QTest::mouseDClick(w, Qt::LeftButton, {}, in(left));
+    expect("left:down left:up left:down left:up", "a double click is two presses");
     QTest::keyClick(w, Qt::Key_A);
     expect("around:key", "a key the pointer's window doesn't select goes outward");
 
