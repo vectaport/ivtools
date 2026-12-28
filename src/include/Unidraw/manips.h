@@ -166,7 +166,7 @@ protected:
     Coord _putx, _puty;             // where it puts a vertex, constrained
     Coord _tackx, _tacky;           // the last vertex put down
     boolean _tacked;                // there is one
-    boolean _retacked;              // the last press was on top of it
+    boolean _retacked;              // it is on top of the one before
 };
 
 //: continuous vertex manipulator

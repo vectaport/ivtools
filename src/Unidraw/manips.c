@@ -341,7 +341,7 @@ Tool* DragManip::GetTool () { return _tool; }
 static const unsigned long TAP_DELAY = 350;
 static const int TAP_DISTANCE = 15;
 
-/* a button held longer than this (ms) as it moves is a drag, not a click */
+/* a button held longer than this (ms) as it moves a little is a drag */
 static const unsigned long DRAG_DELAY = 250;
 
 VertexManip::VertexManip (
@@ -380,7 +380,6 @@ boolean VertexManip::Manipulating (Event& e) {
             _presstime = e.timestamp;
             _pressed = true;
             _grasping = false;
-            _retacked = _tacked && Near(e, _tackx, _tacky, TAP_DISTANCE);
         }
         Constrain(e);
 
@@ -426,6 +425,8 @@ void VertexManip::Grasp (Event& e) {
 void VertexManip::Tack (Coord x, Coord y) {
     GetGrowingVertices()->AddVertex(x, y);
     GetRubberband()->Track(x, y);
+    _retacked = _tacked &&
+        abs(x - _tackx) <= HANDLE_SIZE && abs(y - _tacky) <= HANDLE_SIZE;
     _origx = _tackx = x;
     _origy = _tacky = y;
     _tacked = true;
@@ -452,17 +453,18 @@ boolean VertexManip::Finish (const Event& e) {
 }
 
 /* The left button came up.  Dragging the vertex picked up to reshape is all
- * there is to do; otherwise go on.  A quick slip of the mouse is no drag. */
+ * there is to do; otherwise go on. */
 boolean VertexManip::Release (Event& e) {
     boolean held = e.timestamp - _presstime > DRAG_DELAY;
     boolean moved = !Near(e, _pressx, _pressy, TAP_DISTANCE);
     boolean nudged = !Near(e, _pressx, _pressy, HANDLE_SIZE);
     boolean reshaping = _grasping && !_tacked;
-    boolean dragged = reshaping ? moved || (held && nudged) : moved && held;
+    boolean dragged = moved || (reshaping && held && nudged);
 
     if (dragged) {
         Constrain(e);
         Tack(e.x, e.y);
+        _grasping = false;
     } else if (!_grasping) {
         Tack(_putx, _puty);
     }
