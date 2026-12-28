@@ -159,6 +159,7 @@ protected:
     boolean Finish(const Event&);
     boolean Release(Event&);
     boolean Reshaping();
+    void Resume();
 protected:
     Coord _pressx, _pressy;         // where the last left press was
     unsigned long _presstime;

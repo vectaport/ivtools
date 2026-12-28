@@ -394,11 +394,13 @@ boolean VertexManip::Manipulating (Event& e) {
 
         } else if (e.button == RIGHTMOUSE) {
             /* an existing shape keeps two, the one being moved included */
-            if (Reshaping() && GetGrowingVertices()->Count() <= 2) return true;
-            GetGrowingVertices()->RemoveVertex();
+            if (!Reshaping() || GetGrowingVertices()->Count() > 2) {
+                GetGrowingVertices()->RemoveVertex();
+            }
             _pressed = _tacked = false;
             _presstime = 0;
 	    if (GetGrowingVertices()->Count()==0) return false;
+            Resume();
         }
     }
     return true;
@@ -432,6 +434,23 @@ void VertexManip::Tack (Coord x, Coord y) {
     _origx = _tackx = x;
     _origy = _tacky = y;
     _tacked = true;
+}
+
+/* Go on from the vertex before the loose one, or after it if it is first,
+ * drawing the loose edge back there: a finger leaves no pointer to follow. */
+void VertexManip::Resume () {
+    Coord* x, *y;
+    int n, pt;
+    GetGrowingVertices()->GetCurrent(x, y, n, pt);
+    int i = pt > 0 ? pt-1 : 1;
+    if (i < n) {
+        GetRubberband()->Track(x[i], y[i]);
+        _origx = _tackx = x[i];
+        _origy = _tacky = y[i];
+        _tacked = true;
+    }
+    delete [] x;
+    delete [] y;
 }
 
 boolean VertexManip::Reshaping () {

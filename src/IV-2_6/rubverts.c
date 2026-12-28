@@ -201,9 +201,15 @@ GrowingPolygon::GrowingPolygon(
     int handleSize
 ) : GrowingVertices(p, c, px, py, n, pt, handleSize) { }
 
+/* Two distinct vertices make a line: drawn there and back, it would erase
+ * itself. */
 void GrowingPolygon::DrawVertices(IntCoord* x, IntCoord* y, int n) {
-    if (n == 2) {
+    if (n == 2 || (n == 3 && x[1] == x[2] && y[1] == y[2])
+        || (n == 3 && x[0] == x[2] && y[0] == y[2])
+    ) {
         output->Line(canvas, x[0], y[0], x[1], y[1]);
+    } else if (n == 3 && x[0] == x[1] && y[0] == y[1]) {
+        output->Line(canvas, x[0], y[0], x[2], y[2]);
     } else {
         output->Polygon(canvas, x, y, n);
     }
