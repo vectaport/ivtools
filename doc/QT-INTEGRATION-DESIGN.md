@@ -119,8 +119,8 @@ region. For any of that input to arrive anywhere, `QApplication::exec()`
 has to be the outer loop. `Dispatcher` becomes the guest, spliced in the
 mirror image of the `ComTerpIOHandler` pattern: a `Dispatcher` subclass
 wraps each linked fd in a `QSocketNotifier` and each timer in a `QTimer`,
-and those call the `IOHandler`s directly (see the answers at the end of
-this section).
+and those drive the `IOHandler`s (see the answers at the end of this
+section).
 
 One more piece of work this reframing surfaces: input landing on the
 embedded legacy-`Canvas` `QWidget` needs translating from `QEvent` into
@@ -199,7 +199,8 @@ Its `README.md` has the detail and the tests behind each answer.
 `QSocketNotifier` callback?** No. The splice runs the other way round:
 nothing calls `Dispatcher::dispatch()` from a notifier. A `QtDispatcher`
 subclass is installed with `Dispatcher::instance(Dispatcher*)`, and its
-notifiers and `QTimer`s call the `IOHandler`s directly. `dispatcher.c` and
+`QTimer`s call the `IOHandler`s directly, while its notifiers record the
+fd and leave the handler to a posted event. `dispatcher.c` and
 `iohandler.c` compile unmodified, because the virtuals Stanford left
 (`attach`/`detach`, `startTimer`/`stopTimer`, `setReady`/`anyReady` and
 the protected `dispatch(timeval*)`) are enough. Both public `dispatch()`
@@ -286,6 +287,9 @@ the stack. What it established:
   doesn't take it over.
 - **A notifier can be deleted inside its own signal.** `deleteLater()` is
   enough, even with deferred deletes forced at the nested level.
+- **A handler can't be called from the notifier's signal.** Qt's Cocoa
+  plugin delivers notifiers while it initializes `NSApplication`, but not
+  timers or `quit()`, so a nested dispatch started there never ends.
 - **Timers can be cancelled and rearmed from a nested dispatch,** because
   a timer leaves the table before its handler runs.
 - **Posted work needs a context object whose lifetime matches its

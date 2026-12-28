@@ -7,6 +7,7 @@
 #include <QSocketNotifier>
 #include <QTimer>
 
+#include <sys/select.h>
 #include <sys/time.h>
 #include <memory>
 
@@ -34,14 +35,17 @@ QtDispatcher::~QtDispatcher() {
 }
 
 // The base tables stay the record of who handles what; the notifier only
-// decides when.
+// decides when.  It records the fd and leaves the handler to a posted drain:
+// while Qt's Cocoa plugin initializes NSApplication it delivers notifiers but
+// holds back timers and posted events, quit() included, so a handler run from
+// the signal then could never end a nested dispatch.
 void QtDispatcher::attach(int fd, DispatcherMask mask, IOHandler* h) {
     Dispatcher::attach(fd, mask, h);
     auto& table = notifiers_[mask];
     if (table.count(fd)) return;
     QSocketNotifier* n = new QSocketNotifier(fd, notifier_type(mask));
     QObject::connect(n, &QSocketNotifier::activated, [this, fd, mask]() {
-        fire(fd, mask);
+        record(fd, mask, false);
     });
     table[fd] = n;
 }
@@ -73,8 +77,6 @@ void QtDispatcher::fire(int fd, DispatcherMask mask) {
         detach(fd);
     } else if (status > 0) {
         setReady(fd, mask);
-    } else {
-        enable(fd, mask, true);
     }
 }
 
@@ -87,10 +89,26 @@ void QtDispatcher::enable(int fd, DispatcherMask mask, bool on) {
 // off meanwhile so the fd is not polled while the handler has data buffered.
 boolean QtDispatcher::setReady(int fd, DispatcherMask mask) {
     if (handler(fd, mask) == nil) return false;
-    enable(fd, mask, false);
-    ready_.insert(std::make_pair(fd, mask));
-    post_drain();
+    record(fd, mask, true);
     return true;
+}
+
+void QtDispatcher::record(int fd, DispatcherMask mask, bool asked) {
+    enable(fd, mask, false);
+    ready_[std::make_pair(fd, mask)] |= asked;
+    post_drain();
+}
+
+// Whether select() reports fd now; an error counts, for the handler to find.
+static bool still_ready(int fd, Dispatcher::DispatcherMask mask) {
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(fd, &set);
+    timeval now = {0, 0};
+    return ::select(fd + 1,
+                    mask == Dispatcher::ReadMask ? &set : nullptr,
+                    mask == Dispatcher::WriteMask ? &set : nullptr,
+                    mask == Dispatcher::ExceptMask ? &set : nullptr, &now) != 0;
 }
 
 boolean QtDispatcher::anyReady() const { return !ready_.empty(); }
@@ -107,9 +125,22 @@ void QtDispatcher::drain_ready() {
         post_drain();
         return;
     }
-    std::set<std::pair<int, DispatcherMask> > now;
-    now.swap(ready_);
-    for (auto& r : now) fire(r.first, r.second);
+    // Fds stay in ready_ until their turn, so a handler's nested dispatch
+    // reaches the rest.
+    const std::map<std::pair<int, DispatcherMask>, bool> now = ready_;
+    for (auto& r : now) {
+        auto it = ready_.find(r.first);
+        if (it == ready_.end()) continue;
+        bool asked = it->second;
+        ready_.erase(it);
+        if (!ready_.empty()) post_drain();
+        int fd = r.first.first;
+        DispatcherMask mask = r.first.second;
+        // on during the call, so a nested dispatch sees this fd again
+        enable(fd, mask, true);
+        // another handler may have read the input since it was recorded
+        if (asked || still_ready(fd, mask)) fire(fd, mask);
+    }
 }
 
 void QtDispatcher::startTimer(long sec, long usec, IOHandler* h) {
@@ -187,11 +218,12 @@ boolean QtDispatcher::dispatch(timeval* howlong) {
     unsigned long start = activity_;
     if (anyReady()) {
         drain_ready();
-        return true;
+        if (activity_ != start) return true;
     }
     long long limit = milliseconds(howlong);
     if (limit == 0) {
         QCoreApplication::processEvents();
+        if (anyReady()) drain_ready();
         return activity_ != start;
     }
     QEventLoop loop;

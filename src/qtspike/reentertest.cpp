@@ -128,6 +128,54 @@ static bool fd_teardown(bool flush) {
     return ok;
 }
 
+/* One handler for two fds: the first call pumps until the other fd's. */
+class Pair : public IOHandler {
+public:
+    Pair() : calls(0), pump_ms(0) { }
+    virtual int inputReady(int fd) {
+        take(fd);
+        if (++calls > 1) return 0;
+        QElapsedTimer t;
+        t.start();
+        while (calls < 2 && t.elapsed() < 400) pump(400 - t.elapsed());
+        pump_ms = int(t.elapsed());
+        return 0;
+    }
+    int calls, pump_ms;
+};
+
+/* One handler for two fds: the first call reads both. */
+class Thief : public IOHandler {
+public:
+    Thief(int a, int b) : a_(a), b_(b), calls(0) { }
+    virtual int inputReady(int) {
+        if (++calls > 1) return -1;
+        take(a_);
+        take(b_);
+        return 0;
+    }
+    int a_, b_, calls;
+};
+
+static bool both_ready(bool steal) {
+    int a[2], b[2];
+    if (pipe(a) != 0 || pipe(b) != 0) return false;
+    Pair pair;
+    Thief thief(a[0], b[0]);
+    IOHandler* h = steal ? (IOHandler*)&thief : &pair;
+    Dispatcher& d = Dispatcher::instance();
+    put(a[1]);
+    put(b[1]);
+    d.link(a[0], Dispatcher::ReadMask, h);
+    d.link(b[0], Dispatcher::ReadMask, h);
+    spin(200);
+    bool ok = steal ? thief.calls == 1 : pair.calls == 2 && pair.pump_ms < 200;
+    d.unlink(a[0]);
+    d.unlink(b[0]);
+    close(a[0]); close(a[1]); close(b[0]); close(b[1]);
+    return ok;
+}
+
 /* Pumps from its own timer callback until another timer runs. */
 class SlowTimer : public IOHandler {
 public:
@@ -351,6 +399,10 @@ int reenter_test() {
           "a handler unlinked from inside a nested dispatch it started");
     check(fd_teardown(true),
           "the same, with deferred deletes forced and a pump after");
+    check(both_ready(false),
+          "of two fds ready together, the first handler's pump reaches the second");
+    check(both_ready(true),
+          "an fd whose input another handler took is not called for it");
     check(timer_teardown(),
           "timers cancelled and rearmed from inside a timer's nested dispatch");
     check(dispatcher_teardown(),

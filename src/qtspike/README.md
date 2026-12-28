@@ -228,8 +228,8 @@ What it showed:
   returned >0 is never re-entered by the fd also showing readable. A
   level-triggered notifier left on does exactly that, and the second read
   blocks on a drained pipe. `QtDispatcher` keeps its own ready set and
-  disables the fd's notifier until the handler returns 0. The base ready
-  masks can't be reused from a subclass: `FdMask` is private to
+  disables the fd's notifier until the handler is called again. The base
+  ready masks can't be reused from a subclass: `FdMask` is private to
   `dispatcher.c`.
 - **Nested dispatch pumps Qt.** `dispatch(timeval*)` loops on
   `processEvents(WaitForMoreEvents)` until an IOHandler runs or the timeout
@@ -319,7 +319,7 @@ What it showed:
 ## Step 4 findings
 
 Every scenario in `--reenter-test` passes under AddressSanitizer, in three
-runs, alongside the step 2 and 3 suites. Two needed changes to the bridge;
+runs, alongside the step 2 and 3 suites. Some needed changes to the bridge;
 the rest held as built.
 
 - **A handler that pumps sees its own fd again.** Four bytes on one pipe
@@ -356,6 +356,22 @@ the rest held as built.
   150ms pump waited out the whole pump. `GlyphWidget` now calls
   `QtDispatcher::wake()` for each event it delivers, and the release ends
   the drag in about 20ms. In a full port the Qt `Display` makes that call.
+- **No handler runs inside a notifier's signal.** If a process calls
+  `processEvents()` before any `exec()`, Qt's Cocoa plugin first runs
+  `NSApplication` briefly to initialize it (`ensureNSAppInitialized()`).
+  During that run it holds back its timers and its posted events, which
+  `quit()` depends on, but still delivers socket notifiers. A handler
+  called from one and pumping a nested `dispatch()` would never return:
+  the deadline can't fire, no quit can land, and the initialization can't
+  finish until the handler returns. Whether an fd is noticed in that
+  window is a race, and only on Cocoa. So a notifier only records its fd,
+  and a posted drain calls the handler, which Qt holds back along with
+  the rest. `QT_LOGGING_RULES="qt.eventdispatcher*=true"` shows the
+  deferring.
+- **A recorded fd is checked again before its handler is called.** Another
+  handler can read the input in between, and a blocking read would hang.
+  Fds wait in the ready set until their turn, so a nested dispatch started
+  by the first of several still reaches the others.
 - **The wait stack is per thread, not per dispatcher.** Nested
   `QEventLoop`s stack on the thread, so the stack `wake()` quits is
   static.

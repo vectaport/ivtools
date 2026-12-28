@@ -8,7 +8,6 @@
 #include <Dispatch/dispatcher.h>
 #include <sys/select.h>
 #include <map>
-#include <set>
 #include <utility>
 #include <vector>
 
@@ -48,6 +47,7 @@ protected:
     virtual boolean anyReady() const;
 private:
     void fire(int fd, DispatcherMask);
+    void record(int fd, DispatcherMask, bool asked);
     void drain_ready();
     void post_drain();
     void expire(QTimer*);
@@ -56,7 +56,8 @@ private:
 
     std::map<int, QSocketNotifier*> notifiers_[3];
     std::multimap<IOHandler*, QTimer*> timers_;
-    std::set<std::pair<int, DispatcherMask> > ready_;
+    // fds whose handlers are due; true if a handler asked for the call itself
+    std::map<std::pair<int, DispatcherMask>, bool> ready_;
     unsigned long handled_;
     bool drain_posted_;
     QObject* context_;
