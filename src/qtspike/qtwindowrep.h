@@ -29,6 +29,9 @@ class Window;
  * that selects it, looking outward from the one the pointer is in.  While a
  * button is down, windows other than the pressed one still get motion and
  * crossings, and the pressed one gets what lands on none of ours. */
+/* makes touches into mouse events */
+void qt_touch_install();
+
 class WindowWidget : public QWidget, public QtEventTarget {
 public:
     WindowWidget(Window*, QWidget* parent);
@@ -39,6 +42,7 @@ public:
 
     Window* window() const { return window_; }
     void detach();
+    static bool over(const QPoint& global) { return at(global) != nullptr; }
 
     /* tell h that text it asked a selection for has arrived */
     void notify_selection(Handler* h) { post(EventRep::selection, h); }

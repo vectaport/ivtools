@@ -158,6 +158,7 @@ protected:
     boolean Near(const Event&, Coord x, Coord y, int distance);
     boolean Finish(const Event&);
     boolean Release(Event&);
+    boolean Reshaping();
 protected:
     Coord _pressx, _pressy;         // where the last left press was
     unsigned long _presstime;

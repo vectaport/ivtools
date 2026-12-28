@@ -435,7 +435,7 @@ Command* ArrowMultiLineView::InterpretManipulator (Manipulator* m) {
         int n;
         gv->GetCurrent(x, y, n);
 
-        if (n > 2 || x[0] != x[1] || y[0] != y[1]) {
+        if (n > 2 || (n == 2 && (x[0] != x[1] || y[0] != y[1]))) {
             BrushVar* brVar = (BrushVar*) ed->GetState("BrushVar");
             PatternVar* patVar = (PatternVar*) ed->GetState("PatternVar");
             ColorVar* colVar = (ColorVar*) ed->GetState("ColorVar");
@@ -685,7 +685,7 @@ Command* ArrowSplineView::InterpretManipulator (Manipulator* m) {
         int n;
         gv->GetCurrent(x, y, n);
 
-        if (n > 2 || x[0] != x[1] || y[0] != y[1]) {
+        if (n > 2 || (n == 2 && (x[0] != x[1] || y[0] != y[1]))) {
             BrushVar* brVar = (BrushVar*) ed->GetState("BrushVar");
             PatternVar* patVar = (PatternVar*) ed->GetState("PatternVar");
             ColorVar* colVar = (ColorVar*) ed->GetState("ColorVar");

@@ -393,6 +393,8 @@ boolean VertexManip::Manipulating (Event& e) {
             return false;
 
         } else if (e.button == RIGHTMOUSE) {
+            /* an existing shape keeps two, the one being moved included */
+            if (Reshaping() && GetGrowingVertices()->Count() <= 2) return true;
             GetGrowingVertices()->RemoveVertex();
             _pressed = _tacked = false;
             _presstime = 0;
@@ -416,7 +418,7 @@ void VertexManip::Grasp (Event& e) {
     _putx = _tackx = e.x;
     _puty = _tacky = e.y;
     /* a new shape starts with a vertex here, but reshaping only picks one up */
-    _tacked = _tool == nil || !_tool->IsA(RESHAPE_TOOL);
+    _tacked = !Reshaping();
     _retacked = false;
 }
 
@@ -430,6 +432,10 @@ void VertexManip::Tack (Coord x, Coord y) {
     _origx = _tackx = x;
     _origy = _tacky = y;
     _tacked = true;
+}
+
+boolean VertexManip::Reshaping () {
+    return _tool != nil && _tool->IsA(RESHAPE_TOOL);
 }
 
 boolean VertexManip::Near (const Event& e, Coord x, Coord y, int distance) {
