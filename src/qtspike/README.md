@@ -156,6 +156,7 @@ under Settings → General → VPN & Device Management.
 | `x11/xtree.cpp`, `x11/compare.sh`, `x11/compare.py` | the same tree in an X11 InterViews window, captured under Xvfb beside the Qt render |
 | `main.cpp` | the command-line modes |
 | `qtwindowrep.h`, `qtwindow.cpp` | `Display` and the `Window` hierarchy on `QWidget`, in place of `IV-X11/xwindow.c` |
+| `qttouch.cpp` | touches as mouse events: one finger is the left button, a tap with two the right |
 | `qtcursorrep.h`, `qtcursor.cpp` | `Cursor` as a `Qt::CursorShape` or an image, in place of `xcursor.c` |
 | `qtrasterrep.h`, `qtraster.cpp`, `qtbitmap.cpp` | `Raster` and `Bitmap` in `QImage`s, in place of `xraster.c`, `xbitmap.c` and `IV-2_6/xbitmap2_6.c` |
 | `qtselection.cpp` | `SelectionManager` within the process, with the system clipboard behind it, in place of `xselection.c` |
@@ -511,4 +512,17 @@ two to the backend.
   the safe-area margins.
 - **Rotation is a resize.** Turning the iPad arrives as a configure event,
   and dclock's own `Resize()` re-lays the digits out for landscape.
+- **Shapes made of vertices finish without a middle button.** A double tap
+  ends a polygon, multi-line or spline, and a press can be dragged before it
+  puts its vertex down. With Alter, dragging a vertex and lifting is the
+  whole edit; tapping one instead starts adding vertices after it, up to a
+  double tap. `VertexManip` does this for a mouse as well.
+- **A quick second press is a `MouseButtonDblClick`.** Qt sends it in place
+  of the press, and for touch however far apart the two taps are.
+- **A tap with two fingers is a right click.** It takes back the last vertex
+  of a shape being drawn, and otherwise selects what is midway between the
+  fingers. `qttouch.cpp` makes the mouse events itself, since Qt presses the
+  left button as soon as the first finger lands. A finger that stays put waits
+  100 ms for a second one; moving or lifting it ends the wait. A drag with two
+  fingers does nothing yet. There is no middle button.
 

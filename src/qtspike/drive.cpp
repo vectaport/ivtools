@@ -8,6 +8,7 @@
  *   d N, u N  press, release button N, numbered as X does
  *   t TEXT    type TEXT, where _ is a space and ~ is Return
  *   c KEY     type KEY with Control as X means it
+ *   f X Y     tap a finger at X, Y; F taps two, one each side of it
  *   w MS      wait
  *   s FILE    save an image of every visible window, placed as on screen
  *   q         exit with status 0
@@ -15,6 +16,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPainter>
 #include <QPointer>
@@ -58,6 +60,14 @@ static Qt::MouseButton button(const QString& n) {
     return n == "1" ? Qt::LeftButton : n == "2" ? Qt::MiddleButton : Qt::RightButton;
 }
 
+/* QTest numbers its events instead of timing them; time them, so that a
+ * quick second press is a double click and a slow release a drag */
+static void stamp() {
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+    QTest::lastMouseTimestamp = 1000 + int(clock.elapsed());
+}
+
 static void step() {
     if (!mainwin) {
         for (QWidget* w : QApplication::topLevelWidgets()) {
@@ -69,10 +79,11 @@ static void step() {
     if (steps.isEmpty()) return;
     QString op = next();
     QStringList args;
-    for (int n = op == "m" ? 2 : op == "q" ? 0 : 1; n > 0; --n) args << next();
+    for (int n = op == "m" || op == "f" || op == "F" ? 2 : op == "q" ? 0 : 1; n > 0; --n) args << next();
     /* armed first: a step may not return until later ones have run */
     QTimer::singleShot(op == "w" ? args[0].toInt() : 30, step);
 
+    stamp();
     QPoint at = QCursor::pos();
     if (op == "m") {
         at = mainwin->mapToGlobal(QPoint(args[0].toInt(), args[1].toInt()));
@@ -88,6 +99,20 @@ static void step() {
         QWindow* w = under(at);
         pressed = nullptr;
         if (w != nullptr) QTest::mouseRelease(w, button(args[0]), {}, w->mapFromGlobal(at));
+    } else if (op == "f" || op == "F") {
+        static QPointingDevice* screen = QTest::createTouchDevice();
+        QPoint to = mainwin->mapToGlobal(QPoint(args[0].toInt(), args[1].toInt()));
+        QWindow* w = under(to);
+        if (w == nullptr) return;
+        QPoint p = w->mapFromGlobal(to), half(20, 0);
+        if (op == "F") {
+            QTest::touchEvent(w, screen).press(0, p - half);
+            QTest::touchEvent(w, screen).stationary(0).press(1, p + half);
+            QTest::touchEvent(w, screen).release(0, p - half).release(1, p + half);
+        } else {
+            QTest::touchEvent(w, screen).press(0, p);
+            QTest::touchEvent(w, screen).release(0, p);
+        }
     } else if (op == "t" || op == "c") {
         QWidget* to = QApplication::activePopupWidget();
         if (to == nullptr) to = QApplication::activeWindow();

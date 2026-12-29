@@ -83,6 +83,7 @@ Display* Display::open(const char*) {
         static char* argv[] = { name, nullptr };
         new QApplication(argc, argv);
     }
+    qt_touch_install();
     /* Session's loop runs the Dispatcher, so it must be Qt's guest: this one,
      * or one the program has already installed */
     static bool guest = false;

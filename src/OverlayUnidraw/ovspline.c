@@ -177,7 +177,7 @@ Command* SplineOvView::InterpretManipulator (Manipulator* m) {
         int n, pt;
         gv->GetCurrent(x, y, n, pt);
 
-        if (n > 2 || x[0] != x[1] || y[0] != y[1]) {
+        if (n > 2 || (n == 2 && (x[0] != x[1] || y[0] != y[1]))) {
             BrushVar* brVar = (BrushVar*) ed->GetState("BrushVar");
             PatternVar* patVar = (PatternVar*) ed->GetState("PatternVar");
             ColorVar* colVar = (ColorVar*) ed->GetState("ColorVar");
@@ -403,7 +403,7 @@ Command* ClosedSplineOvView::InterpretManipulator (Manipulator* m) {
         int n, pt;
         gv->GetCurrent(x, y, n, pt);
 
-        if (n > 2 || x[0] != x[1] || y[0] != y[1]) {
+        if (n > 2 || (n == 2 && (x[0] != x[1] || y[0] != y[1]))) {
             BrushVar* brVar = (BrushVar*) ed->GetState("BrushVar");
             PatternVar* patVar = (PatternVar*) ed->GetState("PatternVar");
             ColorVar* colVar = (ColorVar*) ed->GetState("ColorVar");

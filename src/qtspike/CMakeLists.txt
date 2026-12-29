@@ -34,7 +34,7 @@ set(IV2_6_SRCS
 # the Qt backend: what libIV's IV-X11 directory supplies on X11
 set(SRCS qtcanvas.cpp qtresources.cpp qtdispatcher.cpp qtevent.cpp qtwindow.cpp qtcursor.cpp
     qtpattern.cpp qtpainter.cpp qtinter.cpp qtevent2_6.cpp qtraster.cpp
-    qtbitmap.cpp qtselection.cpp)
+    qtbitmap.cpp qtselection.cpp qttouch.cpp)
 foreach(f ${INTERVIEWS_SRCS})
     list(APPEND SRCS ${IVSRC}/InterViews/${f}.c)
 endforeach()

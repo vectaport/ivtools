@@ -403,10 +403,11 @@ bool qt_event_from(Event& e, const QEvent* qe, QtEventTarget* t, int last_px, in
     switch (qe->type()) {
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick:    /* sent in place of a quick second press */
     case QEvent::MouseButtonRelease: {
         const QMouseEvent* me = static_cast<const QMouseEvent*>(qe);
         r.kind_ = qe->type() == QEvent::MouseMove ? EventRep::motion
-            : qe->type() == QEvent::MouseButtonPress ? EventRep::down : EventRep::up;
+            : qe->type() == QEvent::MouseButtonRelease ? EventRep::up : EventRep::down;
         r.px_ = int(me->position().x());
         r.py_ = int(me->position().y());
         r.root_px_ = int(me->globalPosition().x());

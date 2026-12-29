@@ -43,13 +43,16 @@ void check(bool ok, const char* what) {
 
 /* the events handled, as "name:event" words */
 std::string seen;
+IntCoord seen_x;        /* where the last one was */
 
 void record(const char* who, const Event& e) {
     const char* what = e.eventType == DownEvent ? "down" : e.eventType == UpEvent ? "up"
         : e.eventType == MotionEvent ? "motion" : e.eventType == EnterEvent ? "enter"
         : e.eventType == LeaveEvent ? "leave" : e.eventType == KeyEvent ? "key" : "other";
+    seen_x = e.x;
     if (!seen.empty()) seen += " ";
-    seen += std::string(who) + ":" + what;
+    bool right = (e.eventType == DownEvent || e.eventType == UpEvent) && e.button == RIGHTMOUSE;
+    seen += std::string(who) + ":" + (right ? "right-" : "") + what;
 }
 
 /* a 60x40 window of its own, listening through the sensor it is given */
@@ -197,8 +200,37 @@ int input_test() {
     expect("left:enter left:motion", "a held pointer comes back in");
     QTest::mouseRelease(w, Qt::LeftButton, {}, in(left));
     expect("left:up", "the release goes to the window it is over");
+    QTest::mouseDClick(w, Qt::LeftButton, {}, in(left));
+    expect("left:down left:up left:down left:up", "a double click is two presses");
     QTest::keyClick(w, Qt::Key_A);
     expect("around:key", "a key the pointer's window doesn't select goes outward");
+
+    QPointingDevice* screen = QTest::createTouchDevice();
+    auto put = [&](int id, const QPoint& p) { QTest::touchEvent(w, screen).press(id, p); };
+    auto lift = [&](int id, const QPoint& p) { QTest::touchEvent(w, screen).release(id, p); };
+    QPoint l = in(left), near = l + QPoint(20, 0);
+    put(0, l);
+    expect("", "a finger waits for another");
+    lift(0, l);
+    expect("left:down left:up", "a tap is a left click");
+    put(0, l);
+    QTest::qWait(150);
+    expect("left:down", "a finger that stays presses the button");
+    QTest::touchEvent(w, screen).move(0, near);
+    lift(0, near);
+    expect("left:motion left:up", "a finger drags");
+    put(0, l);
+    QTest::touchEvent(w, screen).stationary(0).press(1, near);
+    QTest::touchEvent(w, screen).stationary(1).release(0, l);
+    expect("", "two fingers wait to lift");
+    lift(1, near);
+    expect("left:motion left:right-down left:right-up", "a tap with two fingers is a right click");
+    check(seen_x == 40, "it lands midway between them");
+    put(0, l);
+    QTest::touchEvent(w, screen).stationary(0).press(1, near);
+    QTest::touchEvent(w, screen).move(0, near).move(1, l);
+    QTest::touchEvent(w, screen).release(0, near).release(1, l);
+    expect("", "a drag with two fingers is nothing");
 
     move(in(poller));
     take();

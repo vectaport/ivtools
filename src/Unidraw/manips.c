@@ -24,6 +24,7 @@
  * Implementation of Manipulator subclasses.
  */
 
+#include <Unidraw/classes.h>
 #include <Unidraw/globals.h>
 #include <Unidraw/iterator.h>
 #include <Unidraw/manips.h>
@@ -33,6 +34,8 @@
 #include <Unidraw/Components/connector.h>
 #include <Unidraw/Components/grview.h>
 #include <Unidraw/Graphic/graphic.h>
+
+#include <Unidraw/Tools/tool.h>
 
 #include <IV-2_6/InterViews/painter.h>
 #include <IV-2_6/InterViews/rubverts.h>
@@ -333,10 +336,24 @@ Tool* DragManip::GetTool () { return _tool; }
 
 /*****************************************************************************/
 
+/* a second press this soon (ms) and this near (pixels) ends the vertices;
+ * a finger's taps land some way apart */
+static const unsigned long TAP_DELAY = 350;
+static const int TAP_DISTANCE = 15;
+
+/* a button held longer than this (ms) as it moves a little is a drag */
+static const unsigned long DRAG_DELAY = 250;
+
 VertexManip::VertexManip (
     Viewer* v, GrowingVertices* r, Transformer* rel, Tool* t, DragConstraint c
-) : DragManip(v, r, rel, t, c) { }
+) : DragManip(v, r, rel, t, c) {
+    _pressx = _pressy = _putx = _puty = _tackx = _tacky = 0;
+    _presstime = 0;
+    _pressed = _grasping = _tacked = _retacked = false;
+}
 
+/* A left click puts down a vertex as the button comes up, so that a finger,
+ * which has no pointer to aim with, can drag it into place first. */
 boolean VertexManip::Manipulating (Event& e) {
     Rubberband* r = GetRubberband();
 
@@ -348,21 +365,42 @@ boolean VertexManip::Manipulating (Event& e) {
         Constrain(e);
 	r->Track(e.x, e.y);
 
+    } else if (e.eventType == UpEvent) {
+        if (e.button == LEFTMOUSE && _pressed) {
+            _pressed = false;
+            return Release(e);
+        }
+
     } else if (e.eventType == DownEvent) {
+        if (e.button == LEFTMOUSE) {
+            if (Finish(e)) return false;
+
+            _pressx = e.x;
+            _pressy = e.y;
+            _presstime = e.timestamp;
+            _pressed = true;
+            _grasping = false;
+        }
         Constrain(e);
 
         if (e.button == LEFTMOUSE) {
-            GetGrowingVertices()->AddVertex(e.x, e.y);
-	    _origx = e.x;
-	    _origy = e.y;
+            _putx = e.x;
+            _puty = e.y;
+            r->Track(e.x, e.y);
 
         } else if (e.button == MIDDLEMOUSE) {
             GetGrowingVertices()->AddVertex(e.x, e.y);
             return false;
 
         } else if (e.button == RIGHTMOUSE) {
-            GetGrowingVertices()->RemoveVertex();
+            /* an existing shape keeps two, the one being moved included */
+            if (!Reshaping() || GetGrowingVertices()->Count() > 2) {
+                GetGrowingVertices()->RemoveVertex();
+            }
+            _pressed = _tacked = false;
+            _presstime = 0;
 	    if (GetGrowingVertices()->Count()==0) return false;
+            Resume();
         }
     }
     return true;
@@ -370,6 +408,92 @@ boolean VertexManip::Manipulating (Event& e) {
 
 GrowingVertices* VertexManip::GetGrowingVertices () { 
     return (GrowingVertices*) GetRubberband();
+}
+
+void VertexManip::Grasp (Event& e) {
+    _pressx = e.x;
+    _pressy = e.y;
+    _presstime = e.timestamp;
+    _pressed = e.eventType == DownEvent && e.button == LEFTMOUSE;
+    _grasping = true;
+    DragManip::Grasp(e);
+    _putx = _tackx = e.x;
+    _puty = _tacky = e.y;
+    /* a new shape starts with a vertex here, but reshaping only picks one up */
+    _tacked = !Reshaping();
+    _retacked = false;
+}
+
+/* The next vertex starts out here too: a finger doesn't move between taps,
+ * so no motion event would bring it. */
+void VertexManip::Tack (Coord x, Coord y) {
+    GetGrowingVertices()->AddVertex(x, y);
+    GetRubberband()->Track(x, y);
+    _retacked = _tacked &&
+        abs(x - _tackx) <= HANDLE_SIZE && abs(y - _tacky) <= HANDLE_SIZE;
+    _origx = _tackx = x;
+    _origy = _tacky = y;
+    _tacked = true;
+}
+
+/* Go on from the vertex before the loose one, or after it if it is first,
+ * drawing the loose edge back there: a finger leaves no pointer to follow. */
+void VertexManip::Resume () {
+    Coord* x, *y;
+    int n, pt;
+    GetGrowingVertices()->GetCurrent(x, y, n, pt);
+    int i = pt > 0 ? pt-1 : 1;
+    if (i < n) {
+        GetRubberband()->Track(x[i], y[i]);
+        _origx = _tackx = x[i];
+        _origy = _tacky = y[i];
+        _tacked = true;
+    }
+    delete [] x;
+    delete [] y;
+}
+
+boolean VertexManip::Reshaping () {
+    return _tool != nil && _tool->IsA(RESHAPE_TOOL);
+}
+
+boolean VertexManip::Near (const Event& e, Coord x, Coord y, int distance) {
+    return abs(e.x - x) <= distance && abs(e.y - y) <= distance;
+}
+
+/* Whether a left press is the second of a double click.  That ends the
+ * vertices, without keeping two where the first click repeated the last one. */
+boolean VertexManip::Finish (const Event& e) {
+    if (_pressed || e.timestamp - _presstime > TAP_DELAY ||
+        !Near(e, _pressx, _pressy, TAP_DISTANCE)
+    ) {
+        return false;
+    }
+    if (_grasping) {
+        Tack(_putx, _puty);
+    } else if (_retacked) {
+        GetGrowingVertices()->RemoveVertex();
+    }
+    return true;
+}
+
+/* The left button came up.  Dragging the vertex picked up to reshape is all
+ * there is to do; otherwise go on. */
+boolean VertexManip::Release (Event& e) {
+    boolean held = e.timestamp - _presstime > DRAG_DELAY;
+    boolean moved = !Near(e, _pressx, _pressy, TAP_DISTANCE);
+    boolean nudged = !Near(e, _pressx, _pressy, HANDLE_SIZE);
+    boolean reshaping = _grasping && !_tacked;
+    boolean dragged = moved || (reshaping && held && nudged);
+
+    if (dragged) {
+        Constrain(e);
+        Tack(e.x, e.y);
+        _grasping = false;
+    } else if (!_grasping) {
+        Tack(_putx, _puty);
+    }
+    return !(dragged && reshaping);
 }
 
 /*****************************************************************************/
